@@ -9,6 +9,11 @@ SQL, and this module applies the event-time cutoff per session.
 ``build_rows`` is the specification that the property tests exercise:
 appending facts learned after K, or facts about events after T, must not
 change the row for T.
+
+Straggler events (DDIA ch. 12): when a source hasn't caught up with T by
+K, the row is still produced from the newest facts available, but it
+names the lagging sources in ``missing``. A later run that sees the late
+data writes a corrected version of the row; the first one is kept.
 """
 
 import bisect
@@ -21,12 +26,16 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 
 from copilot.domain.indicators import technical_features
-from copilot.domain.macro import MacroRegime
+from copilot.domain.macro import FED_FUNDS, TERM_SPREAD, VIX, MacroRegime
 from copilot.features.sentiment import ScoredArticle, sentiment_as_of
 
 FEATURE_SET_VERSION = "v1"
 PIPELINE_VERSION = "features@1"
 SENTIMENT_LOOKBACK = timedelta(days=7)
+STALE_PRICE_LIMIT = timedelta(days=7)
+"""A row is produced from the latest bar up to this old, flagged ``prices``."""
+STALE_MACRO_LIMIT = timedelta(days=10)
+REQUIRED_MACRO = (VIX, TERM_SPREAD, FED_FUNDS)
 SIGNIFICANT_DIGITS = 10
 """Stored values are rounded so float noise never looks like a data change."""
 
@@ -38,6 +47,8 @@ class FeatureRow:
     symbol: str
     as_of_date: date
     values: FeatureValues
+    missing: tuple[str, ...] = ()
+    """Sources that hadn't caught up with the session by the knowledge cutoff."""
 
 
 def clean(value: float | None) -> float | None:
@@ -67,8 +78,9 @@ def build_rows(
     articles: Iterable[ScoredArticle],
     regimes: Mapping[date, MacroRegime],
     known_by: datetime,
+    news_watermark: datetime | None = None,
 ) -> list[FeatureRow]:
-    """Feature rows for ``symbol`` on each session that has a bar.
+    """Feature rows for ``symbol`` on each session with a bar at most a week old.
 
     Args:
         bars: the symbol's daily bars as known at ``known_by`` (columns bar_date,
@@ -77,6 +89,8 @@ def build_rows(
         articles: scored articles mentioning the symbol.
         regimes: macro regime per session, already point-in-time.
         known_by: the knowledge cutoff K.
+        news_watermark: newest ``known_at`` of scored news at K. News for a
+            session is complete once a fetch has run after its close.
     """
     if bars.empty:
         return []
@@ -84,20 +98,37 @@ def build_rows(
     technical = technical_features(ordered)
     technical.index = pd.Index(ordered["bar_date"])
     by_day: dict[date, dict[str, float]] = technical.to_dict("index")  # type: ignore[assignment]
+    bar_days = list(by_day)
     news = _Articles(articles)
 
     rows: list[FeatureRow] = []
     for day, close in sessions.items():
-        if day not in by_day:
+        index = bisect.bisect_right(bar_days, day)
+        if index == 0 or day - bar_days[index - 1] > STALE_PRICE_LIMIT:
             continue
-        values: FeatureValues = {k: clean(v) for k, v in by_day[day].items()}
+        latest_bar = bar_days[index - 1]
+        values: FeatureValues = {k: clean(v) for k, v in by_day[latest_bar].items()}
         sentiment = sentiment_as_of(news.window(close), close, known_by=known_by)
         values["sentiment"] = clean(sentiment.score)
         values["news_count"] = float(sentiment.articles)
         regime = regimes.get(day)
         values |= {k: clean(v) for k, v in (regime.as_features() if regime else {}).items()}
-        rows.append(FeatureRow(symbol, day, values))
+        missing = (
+            ("macro",) * _macro_lagging(regime, day)
+            + ("news",) * (news_watermark is None or news_watermark < close)
+            + ("prices",) * (latest_bar < day)
+        )
+        rows.append(FeatureRow(symbol, day, values, missing))
     return rows
+
+
+def _macro_lagging(regime: MacroRegime | None, day: date) -> bool:
+    if regime is None:
+        return True
+    return any(
+        series not in regime.latest or day - regime.latest[series] > STALE_MACRO_LIMIT
+        for series in REQUIRED_MACRO
+    )
 
 
 def input_snapshot_id(

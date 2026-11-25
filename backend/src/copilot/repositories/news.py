@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from copilot.features.sentiment import ScoredArticle
@@ -30,3 +30,20 @@ class NewsReader:
             )
         )
         return [ScoredArticle(r.published_at, r.known_at, float(r.score)) for r in rows]
+
+    async def watermark(self, model_version: str, known_by: datetime) -> datetime | None:
+        """Newest ``known_at`` among scored articles we had at ``known_by``.
+
+        News for a session counts as complete once a fetch ran after its close.
+        """
+        value: datetime | None = (
+            await self._session.execute(
+                select(func.max(news_articles.c.known_at))
+                .join(sentiment_scores, sentiment_scores.c.article_id == news_articles.c.id)
+                .where(
+                    sentiment_scores.c.model_version == model_version,
+                    news_articles.c.known_at <= known_by,
+                )
+            )
+        ).scalar()
+        return value

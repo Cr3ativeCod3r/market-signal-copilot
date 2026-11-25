@@ -114,3 +114,32 @@ def test_late_or_future_facts_never_change_a_row(
 
     baseline = rows_for(bars, known, [day])
     assert rows_for(more_bars, known + after_k + after_t, [day]) == baseline
+
+
+FRESH_REGIME = MacroRegime(
+    20.0, 0.5, 0.0, -0.25, {"VIXCLS": DAYS[-2], "T10Y2Y": DAYS[-2], "DFF": DAYS[-2]}
+)
+
+
+def test_complete_row_has_nothing_missing() -> None:
+    day = DAYS[-1]
+    [row] = build_rows(
+        "ABC", make_bars(), {day: CLOSES[day]}, [], {day: FRESH_REGIME}, K, news_watermark=K
+    )
+    assert row.missing == ()
+
+
+def test_lagging_sources_are_named() -> None:
+    day = DAYS[-1]
+    stale = MacroRegime(20.0, 0.5, 0.0, None, {"VIXCLS": DAYS[-2], "T10Y2Y": DAYS[-2]})
+    [row] = build_rows(
+        "ABC",
+        make_bars(n=len(DAYS) - 1),  # today's bar hasn't arrived
+        {day: CLOSES[day]},
+        [],
+        {day: stale},  # Fed funds never published
+        K,
+        news_watermark=CLOSES[day] - timedelta(hours=1),  # last news fetch before the close
+    )
+    assert row.missing == ("macro", "news", "prices")
+    assert row.values["ret_1d"] is not None  # values from the latest bar we have

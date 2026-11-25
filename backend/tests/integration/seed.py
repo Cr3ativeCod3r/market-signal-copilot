@@ -135,3 +135,9 @@ async def seed_macro(
                 for day, value in values.items()
             ],
         )
+
+
+async def reset_macro(engine: AsyncEngine) -> None:
+    """Macro series are global, so tests that seed them start from an empty table."""
+    async with engine.begin() as conn:
+        await conn.execute(macro_observations.delete())

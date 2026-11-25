@@ -7,7 +7,14 @@ from copilot.domain.calendar import NyseCalendar
 from copilot.infra.db import create_session_factory
 from copilot.infra.tables import features, price_bars
 from copilot.pipelines.features import FeatureInputs, build_features, iter_features
-from tests.integration.seed import MODEL, seed_article, seed_bars, seed_instruments, seed_macro
+from tests.integration.seed import (
+    MODEL,
+    reset_macro,
+    seed_article,
+    seed_bars,
+    seed_instruments,
+    seed_macro,
+)
 
 CAL = NyseCalendar()
 SEEDED = datetime(2025, 4, 1, tzinfo=UTC)  # when the raw history was "fetched"
@@ -17,6 +24,7 @@ INPUTS = FeatureInputs(["VIXCLS", "T10Y2Y", "DFF"], MODEL)
 
 
 async def seed_history(engine: AsyncEngine, symbols: list[str]) -> dict[str, int]:
+    await reset_macro(engine)
     ids = await seed_instruments(engine, symbols)
     await seed_bars(engine, ids, date(2024, 1, 2), date(2025, 3, 31), SEEDED)
     close = CAL.session_close(date(2025, 3, 26))

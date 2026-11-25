@@ -39,6 +39,7 @@ class FeatureBuildReport:
     symbols: int
     rows: int
     inserted: int
+    """New rows, including corrected versions of earlier ones."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +82,7 @@ async def iter_features(
         macro = await MacroReader(s).facts_known_by(
             inputs.macro_series, start - MACRO_LOOKBACK, knowledge_cutoff
         )
+        watermark = await NewsReader(s).watermark(inputs.sentiment_model_version, knowledge_cutoff)
     regimes = dict(
         zip(closes, regime_timeline(macro, list(closes.values()), knowledge_cutoff), strict=True)
     )
@@ -100,7 +102,7 @@ async def iter_features(
         bars = bars.drop(columns=["symbol", "source", "known_at"])
         yield SymbolFeatures(
             symbol,
-            build_rows(symbol, bars, closes, articles, regimes, knowledge_cutoff),
+            build_rows(symbol, bars, closes, articles, regimes, knowledge_cutoff, watermark),
             input_snapshot_id(bars, articles, macro_id),
         )
 

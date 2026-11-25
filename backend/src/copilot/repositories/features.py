@@ -1,8 +1,16 @@
-"""Persistence for the feature store (derived.features)."""
+"""Persistence for the feature store (derived.features).
+
+Rows are versioned, never updated (DDIA ch. 12, straggler events): when
+a recomputation produces different values or completeness for a
+(instrument, session), the new result is appended as the next version.
+Identical results are not stored again, so reruns are idempotent.
+"""
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
+from typing import Any
 
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +24,42 @@ class FeatureWriter:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def _latest(
+        self, instrument_ids: Sequence[int], dates: Sequence[date]
+    ) -> dict[tuple[int, date], tuple[int, dict[str, Any], tuple[str, ...]]]:
+        newest = (
+            select(
+                features.c.instrument_id,
+                features.c.as_of_date,
+                func.max(features.c.version).label("version"),
+            )
+            .where(
+                features.c.instrument_id.in_(instrument_ids),
+                features.c.as_of_date.between(min(dates), max(dates)),
+                features.c.feature_set_version == FEATURE_SET_VERSION,
+            )
+            .group_by(features.c.instrument_id, features.c.as_of_date)
+            .subquery()
+        )
+        rows = await self._session.execute(
+            select(
+                features.c.instrument_id,
+                features.c.as_of_date,
+                features.c.version,
+                features.c["values"],
+                features.c.missing,
+            ).join(
+                newest,
+                (features.c.instrument_id == newest.c.instrument_id)
+                & (features.c.as_of_date == newest.c.as_of_date)
+                & (features.c.version == newest.c.version)
+                & (features.c.feature_set_version == FEATURE_SET_VERSION),
+            )
+        )
+        return {
+            (r.instrument_id, r.as_of_date): (r.version, r.values, tuple(r.missing)) for r in rows
+        }
+
     async def write(
         self,
         rows: Sequence[FeatureRow],
@@ -24,27 +68,38 @@ class FeatureWriter:
         input_snapshot_ids: Mapping[str, str],
         knowledge_cutoff: datetime,
     ) -> int:
-        """Insert rows not stored yet. Idempotent. Returns how many were new."""
-        records = [
-            {
-                "instrument_id": instrument_ids[r.symbol],
-                "as_of_date": r.as_of_date,
-                "feature_set_version": FEATURE_SET_VERSION,
-                "version": 1,
-                "values": r.values,
-                "pipeline_version": PIPELINE_VERSION,
-                "input_snapshot_id": input_snapshot_ids[r.symbol],
-                "knowledge_cutoff": knowledge_cutoff,
-            }
-            for r in rows
-        ]
-        inserted = 0
+        """Append new rows and corrected versions. Returns how many were written."""
+        if not rows:
+            return 0
+        latest = await self._latest(
+            sorted({instrument_ids[r.symbol] for r in rows}), [r.as_of_date for r in rows]
+        )
+        records = []
+        for r in rows:
+            key = (instrument_ids[r.symbol], r.as_of_date)
+            previous = latest.get(key)
+            if previous and (previous[1], previous[2]) == (r.values, r.missing):
+                continue
+            records.append(
+                {
+                    "instrument_id": key[0],
+                    "as_of_date": r.as_of_date,
+                    "feature_set_version": FEATURE_SET_VERSION,
+                    "version": previous[0] + 1 if previous else 1,
+                    "values": r.values,
+                    "missing": list(r.missing),
+                    "pipeline_version": PIPELINE_VERSION,
+                    "input_snapshot_id": input_snapshot_ids[r.symbol],
+                    "knowledge_cutoff": knowledge_cutoff,
+                }
+            )
+        written = 0
         for start in range(0, len(records), _CHUNK):
             result = await self._session.execute(
                 insert(features)
                 .values(records[start : start + _CHUNK])
-                .on_conflict_do_nothing()
+                .on_conflict_do_nothing()  # a concurrent writer stored this version first
                 .returning(features.c.as_of_date)
             )
-            inserted += len(result.all())
-        return inserted
+            written += len(result.all())
+        return written
