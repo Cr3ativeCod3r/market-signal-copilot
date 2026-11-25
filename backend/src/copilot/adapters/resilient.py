@@ -9,12 +9,14 @@ and every attempt (including retries) spends from the shared budget.
 reports which one answered in ``FetchResult.source``.
 """
 
+import time
 from collections.abc import Sequence
 from datetime import date
 
 import structlog
 
 from copilot.infra.circuit_breaker import CircuitBreaker
+from copilot.infra.metrics import PROVIDER_LATENCY, PROVIDER_REQUESTS
 from copilot.infra.rate_limit import RateLimiter
 from copilot.infra.retry import RetryPolicy, with_retry
 from copilot.ports.errors import ProviderError, ProviderNotFound
@@ -40,7 +42,16 @@ class ResilientProvider:
     async def fetch_daily(self, symbol: str, start: date, end: date) -> FetchResult:
         async def attempt() -> FetchResult:
             await self._limiter.acquire()
-            return await self._inner.fetch_daily(symbol, start, end)
+            started = time.perf_counter()
+            try:
+                result = await self._inner.fetch_daily(symbol, start, end)
+            except ProviderError as exc:
+                PROVIDER_REQUESTS.labels(self.name, type(exc).__name__).inc()
+                raise
+            finally:
+                PROVIDER_LATENCY.labels(self.name).observe(time.perf_counter() - started)
+            PROVIDER_REQUESTS.labels(self.name, "ok").inc()
+            return result
 
         return await self._breaker.call(lambda: with_retry(attempt, self._policy))
 

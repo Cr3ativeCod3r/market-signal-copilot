@@ -16,6 +16,7 @@ from enum import StrEnum
 
 from redis.asyncio import Redis
 
+from copilot.infra.metrics import CIRCUIT_OPEN
 from copilot.ports.clock import Clock
 from copilot.ports.errors import ProviderError, ProviderTimeout, ProviderUnavailable
 
@@ -70,6 +71,7 @@ class CircuitBreaker:
 
     async def _record_success(self) -> None:
         await self._redis.delete(self._failures_key, self._open_until_key, self._probe_key)
+        CIRCUIT_OPEN.labels(self.provider).set(0)
 
     async def _record_failure(self) -> None:
         if await self.state() is CircuitState.HALF_OPEN:
@@ -85,6 +87,7 @@ class CircuitBreaker:
         open_until = self._now() + self._cooldown.total_seconds()
         await self._redis.set(self._open_until_key, open_until)
         await self._redis.delete(self._failures_key, self._probe_key)
+        CIRCUIT_OPEN.labels(self.provider).set(1)
 
     async def call[T](self, fn: Callable[[], Awaitable[T]]) -> T:
         """Run ``fn`` through the breaker."""
