@@ -28,7 +28,7 @@ It is an educational/research tool. It is **not investment advice**, and the UI 
 
 - **Everything in the repo is in English**: code, comments, docstrings, commit messages, PR descriptions, ADRs, docs, UI text, test names.
 - Chat with the user may be in Polish. Answer in the user's language, but write repo artifacts in English.
-- Exception: `notes/` holds the user's private notes (gitignored, never committed). Files there may be in Polish. `notes/cv-bullets.md` holds the CV bullets: update its placeholders `[__]` only with measured results.
+- Exception: `notes/` holds the user's private notes (gitignored, never committed). Files there may be in Polish.
 
 ## 4. Architecture rules (non-negotiable)
 
@@ -81,7 +81,7 @@ It is an educational/research tool. It is **not investment advice**, and the UI 
 
 ## 9. Honesty rules
 
-- **Never invent metrics.** Every number in the README, ADRs or CV material comes from a script in the repo (`scripts/bench_*.py`, load tests, eval scripts) and can be reproduced. Mark anything unmeasured as `TODO(measure)`.
+- **Never invent metrics.** Every number in the README or ADRs comes from a script in the repo (`scripts/bench_*.py`, load tests, eval scripts) and can be reproduced. Mark anything unmeasured as `TODO(measure)`.
 - Backtests always include transaction costs and a benchmark, and are reported honestly even if they underperform.
 - Paraphrase DDIA. Never paste passages from the book. Cite chapter and page.
 
