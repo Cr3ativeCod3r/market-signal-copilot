@@ -6,15 +6,20 @@ migrated database.
 """
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     Date,
     DateTime,
+    ForeignKey,
     Integer,
     MetaData,
+    Numeric,
     Table,
     Text,
+    func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 
 metadata = MetaData()
 
@@ -30,7 +35,37 @@ instruments = Table(
     Column("is_etf", Boolean, nullable=False),
     Column("sp500_added", Date),
     Column("sp500_removed", Date),
-    Column("known_at", DateTime(timezone=True), nullable=False),
-    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="raw",
+)
+
+provider_payloads = Table(
+    "provider_payloads",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("source", Text, nullable=False),
+    Column("endpoint", Text, nullable=False),
+    Column("request_params", JSONB, nullable=False),
+    Column("payload", JSONB, nullable=False),
+    Column("parser_version", Integer, nullable=False),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="raw",
+)
+
+price_bars = Table(
+    "price_bars",
+    metadata,
+    Column("instrument_id", Integer, ForeignKey("raw.instruments.id"), primary_key=True),
+    Column("bar_date", Date, primary_key=True),
+    Column("open", Numeric(18, 6), nullable=False),
+    Column("high", Numeric(18, 6), nullable=False),
+    Column("low", Numeric(18, 6), nullable=False),
+    Column("close", Numeric(18, 6), nullable=False),
+    Column("adj_close", Numeric(18, 6)),
+    Column("volume", BigInteger, nullable=False),
+    Column("source", Text, primary_key=True),
+    Column("payload_id", BigInteger, ForeignKey("raw.provider_payloads.id")),
+    Column("known_at", DateTime(timezone=True), primary_key=True, server_default=func.now()),
     schema="raw",
 )

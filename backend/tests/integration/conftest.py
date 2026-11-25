@@ -1,5 +1,11 @@
 """Integration fixtures: real Postgres and Redis in containers (no DB mocks)."""
 
+import os
+
+# Containers are stopped by their context managers. The Ryuk reaper sidecar
+# only adds a flaky extra container on Docker Desktop, so it is disabled.
+os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")
+
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
@@ -7,7 +13,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
-from testcontainers.postgres import PostgresContainer
+from testcontainers.community.postgres import PostgresContainer
 
 BACKEND = Path(__file__).resolve().parents[2]
 
