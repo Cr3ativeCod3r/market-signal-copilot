@@ -1,0 +1,25 @@
+.PHONY: help up down logs lint fmt test test-unit
+
+help:  ## Show available targets
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+
+up:  ## Start Postgres, Redis and the API
+	docker compose up -d --build --wait
+
+down:  ## Stop the stack
+	docker compose down
+
+logs:  ## Tail API logs
+	docker compose logs -f api
+
+lint:  ## Ruff + mypy strict
+	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy
+
+fmt:  ## Auto-format
+	cd backend && uv run ruff check --fix . && uv run ruff format .
+
+test:  ## All backend tests (integration tests need Docker)
+	cd backend && uv run pytest
+
+test-unit:  ## Unit tests only
+	cd backend && uv run pytest -m "not integration"

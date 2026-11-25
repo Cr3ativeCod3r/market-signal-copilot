@@ -1,0 +1,44 @@
+name: market-signal-copilot
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: copilot
+      POSTGRES_DB: copilot
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot"]
+      interval: 2s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 20
+
+  api:
+    build: ./backend
+    command: ["uvicorn", "copilot.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      COPILOT_DATABASE_URL: postgresql+asyncpg://copilot:copilot@postgres:5432/copilot
+      COPILOT_REDIS_URL: redis://redis:6379/0
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 3s
+      retries: 20
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+volumes:
+  pgdata:
