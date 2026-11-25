@@ -3,6 +3,7 @@
 copilot universe load
 copilot ingest backfill --from 2005-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
 copilot macro backfill [--from 1990-01-01] [--series VIXCLS,T10Y2Y]
+copilot features build --from 2015-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
 """
 
 import argparse
@@ -29,6 +30,7 @@ from copilot.infra.logging import configure_logging
 from copilot.infra.settings import Settings, get_settings
 from copilot.jobs.fencing import LeaseManager
 from copilot.jobs.runner import RunOutcome
+from copilot.pipelines.features import FeatureInputs, build_features
 from copilot.repositories.instruments import InstrumentRepository
 from copilot.services.ingestion import IngestionService
 from copilot.services.macro import ingest_macro
@@ -98,6 +100,27 @@ async def _macro_command(settings: Settings, start: date, series: list[str]) -> 
     return f"macro vintages inserted: {inserted}"
 
 
+def feature_inputs(settings: Settings) -> FeatureInputs:
+    return FeatureInputs(settings.macro_series, settings.sentiment_model_version)
+
+
+async def _features_command(settings: Settings, start: date, end: date, tickers: list[str]) -> str:
+    async with _infra(settings) as (sessions, _):
+        if not tickers:
+            async with sessions() as s:
+                tickers = [i.symbol for i in await InstrumentRepository(s).all()]
+        report = await build_features(
+            sessions,
+            NyseCalendar(),
+            feature_inputs(settings),
+            tickers,
+            start,
+            end,
+            knowledge_cutoff=SystemClock().now(),
+        )
+    return f"features {start}..{end}: {report}"
+
+
 def _symbols(value: str) -> list[str]:
     return [t.strip().upper() for t in value.split(",") if t.strip()]
 
@@ -122,6 +145,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     mb.add_argument("--from", dest="start", type=date.fromisoformat, default=date(1990, 1, 1))
     mb.add_argument("--series", type=_symbols, default=[])
 
+    feats = sub.add_parser("features").add_subparsers(dest="cmd", required=True)
+    fb = feats.add_parser("build", help="compute point-in-time features (no network)")
+    fb.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
+    fb.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
+    fb.add_argument("--tickers", type=_symbols, default=[])
+
     args = parser.parse_args(argv)
     settings = get_settings()
     configure_logging(settings.log_level, json=False)
@@ -131,6 +160,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     elif args.group == "ingest":
         end = args.end or SystemClock().now().date()
         print(asyncio.run(_backfill_command(settings, args.start, end, args.tickers)))
+    elif args.group == "features":
+        end = args.end or SystemClock().now().date()
+        print(asyncio.run(_features_command(settings, args.start, end, args.tickers)))
     elif args.group == "macro":
         series = args.series or settings.macro_series
         print(asyncio.run(_macro_command(settings, args.start, series)))

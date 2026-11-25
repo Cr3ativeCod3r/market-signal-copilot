@@ -165,3 +165,18 @@ sentiment_scores = Table(
     Column("computed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     schema="derived",
 )
+
+features = Table(
+    "features",
+    metadata,
+    Column("instrument_id", Integer, ForeignKey("raw.instruments.id"), primary_key=True),
+    Column("as_of_date", Date, primary_key=True),
+    Column("feature_set_version", Text, primary_key=True),
+    Column("version", Integer, primary_key=True, server_default="1"),
+    Column("values", JSONB, nullable=False),
+    Column("pipeline_version", Text, nullable=False),
+    Column("input_snapshot_id", Text, nullable=False),
+    Column("knowledge_cutoff", DateTime(timezone=True), nullable=False),
+    Column("computed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="derived",
+)

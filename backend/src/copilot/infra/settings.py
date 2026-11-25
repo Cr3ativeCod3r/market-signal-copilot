@@ -51,6 +51,10 @@ class Settings(BaseSettings):
         },
         description="Per provider: list of (capacity, window_seconds) token buckets.",
     )
+    sentiment_model_version: str = Field(
+        default="ProsusAI/finbert@torch",
+        description="Which sentiment scores feed the features (model_version in derived).",
+    )
     macro_series: list[str] = Field(
         default=["VIXCLS", "T10Y2Y", "DFF"],
         description="FRED series for the macro regime: VIX close, 10Y-2Y spread, Fed funds.",

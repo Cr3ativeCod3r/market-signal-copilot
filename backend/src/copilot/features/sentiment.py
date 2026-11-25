@@ -32,13 +32,21 @@ def sentiment_as_of(
     articles: Iterable[ScoredArticle],
     cutoff: datetime,
     *,
+    known_by: datetime | None = None,
     half_life: timedelta = timedelta(days=1),
     lookback: timedelta = timedelta(days=7),
 ) -> DailySentiment:
+    """Sentiment at ``cutoff`` from articles published by then and known by ``known_by``.
+
+    ``known_by`` defaults to ``cutoff`` (strictly what we knew at the close).
+    A later ``known_by`` describes a recomputation: articles published
+    before the close but fetched afterwards (stragglers) are then included.
+    """
+    known_by = cutoff if known_by is None else known_by
     weighted = total_weight = 0.0
     count = 0
     for article in articles:
-        if article.known_at > cutoff or article.published_at > cutoff:
+        if article.known_at > known_by or article.published_at > cutoff:
             continue
         age = cutoff - article.published_at
         if age > lookback:
