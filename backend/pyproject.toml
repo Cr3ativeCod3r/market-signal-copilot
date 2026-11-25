@@ -26,6 +26,12 @@ dependencies = [
 [project.scripts]
 copilot = "copilot.cli:main"
 
+[project.optional-dependencies]
+ml = [
+    "torch>=2.15.0",
+    "transformers>=5.24.1",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -65,7 +71,7 @@ packages = ["copilot"]
 
 [[tool.mypy.overrides]]
 # third-party libraries without type information
-module = ["exchange_calendars.*", "yfinance.*"]
+module = ["exchange_calendars.*", "yfinance.*", "transformers.*", "torch.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -80,4 +86,5 @@ filterwarnings = [
 ]
 markers = [
     "integration: needs Docker (testcontainers)",
+    "ml: needs the optional ml extra and downloads model weights",
 ]
