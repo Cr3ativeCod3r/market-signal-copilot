@@ -43,6 +43,8 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PT", "N"]
+# Exception names follow the domain vocabulary (ProviderTimeout), not an Error suffix.
+ignore = ["N818"]
 
 [tool.mypy]
 strict = true
