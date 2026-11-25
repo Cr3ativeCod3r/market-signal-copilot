@@ -16,6 +16,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
     "redis>=8.2.0",
+    "scikit-learn>=1.9.1",
     "sqlalchemy[asyncio]>=2.1.9",
     "structlog>=26.1.0",
     "tenacity>=9.2.1",
@@ -25,6 +26,14 @@ dependencies = [
 
 [project.scripts]
 copilot = "copilot.cli:main"
+
+[project.optional-dependencies]
+ml = [
+    "onnx>=1.23.2",
+    "onnxruntime>=1.32.0",
+    "torch>=2.15.0",
+    "transformers>=5.24.1",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -65,7 +74,7 @@ packages = ["copilot"]
 
 [[tool.mypy.overrides]]
 # third-party libraries without type information
-module = ["exchange_calendars.*", "yfinance.*"]
+module = ["exchange_calendars.*", "yfinance.*", "transformers.*", "torch.*", "onnxruntime.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -80,4 +89,5 @@ filterwarnings = [
 ]
 markers = [
     "integration: needs Docker (testcontainers)",
+    "ml: needs the optional ml extra and downloads model weights",
 ]

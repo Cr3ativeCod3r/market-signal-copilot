@@ -1,0 +1,5 @@
+[
+  {"category": "company", "datetime": 1735826400, "headline": "Apple shares rise after record holiday quarter", "id": 1, "image": "", "related": "AAPL", "source": "Example Wire", "summary": "Apple reported revenue above analyst expectations.", "url": "https://news.example.com/apple-record-quarter"},
+  {"category": "company", "datetime": 1735830000, "headline": "  ", "id": 2, "image": "", "related": "AAPL", "source": "Example Wire", "summary": "", "url": "https://news.example.com/empty"},
+  {"category": "company", "datetime": 1735833600, "headline": "Supplier warns on iPhone demand", "id": 3, "image": "", "related": "AAPL", "source": "Other News", "summary": null, "url": "https://other.example.com/iphone-demand"}
+]

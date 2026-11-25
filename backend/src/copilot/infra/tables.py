@@ -6,6 +6,7 @@ migrated database.
 """
 
 from sqlalchemy import (
+    REAL,
     BigInteger,
     Boolean,
     Column,
@@ -19,7 +20,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 metadata = MetaData()
 
@@ -97,4 +98,56 @@ job_runs = Table(
     Column("finished_at", DateTime(timezone=True)),
     Column("error", Text),
     schema="ops",
+)
+
+news_articles = Table(
+    "news_articles",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("url_hash", Text, nullable=False, unique=True),
+    Column("title_key", Text, nullable=False),
+    Column("url", Text, nullable=False),
+    Column("title", Text, nullable=False),
+    Column("summary", Text, nullable=False, server_default=""),
+    Column("publisher", Text),
+    Column("published_at", DateTime(timezone=True), nullable=False),
+    Column("source", Text, nullable=False),
+    Column("payload_id", BigInteger, ForeignKey("raw.provider_payloads.id")),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="raw",
+)
+
+news_mentions = Table(
+    "news_mentions",
+    metadata,
+    Column("article_id", BigInteger, ForeignKey("raw.news_articles.id"), primary_key=True),
+    Column("instrument_id", Integer, ForeignKey("raw.instruments.id"), primary_key=True),
+    schema="raw",
+)
+
+corporate_events = Table(
+    "corporate_events",
+    metadata,
+    Column("accession", Text, primary_key=True),
+    Column("instrument_id", Integer, ForeignKey("raw.instruments.id"), nullable=False),
+    Column("form", Text, nullable=False),
+    Column("items", ARRAY(Text), nullable=False),
+    Column("filed_at", DateTime(timezone=True), nullable=False),
+    Column("url", Text, nullable=False),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="raw",
+)
+
+sentiment_scores = Table(
+    "sentiment_scores",
+    metadata,
+    Column("article_id", BigInteger, ForeignKey("raw.news_articles.id"), primary_key=True),
+    Column("model_version", Text, primary_key=True),
+    Column("label", Text, nullable=False),
+    Column("positive", REAL, nullable=False),
+    Column("negative", REAL, nullable=False),
+    Column("neutral", REAL, nullable=False),
+    Column("score", REAL, nullable=False),
+    Column("computed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="derived",
 )

@@ -46,7 +46,7 @@ It is an educational/research tool. It is **not investment advice**, and the UI 
 
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async) + Alembic, PostgreSQL, Redis, ARQ worker, httpx, tenacity, structlog, OpenTelemetry, Prometheus client.
 - **Analytics/ML:** pandas, numpy, scipy, statsmodels, scikit-learn, LightGBM, pandera, PyPortfolioOpt, DuckDB + pyarrow (Parquet snapshots), exchange_calendars.
-- **AI:** transformers + FinBERT (ONNX Runtime), Anthropic SDK (latest Claude models), sentence-transformers + pgvector (optional).
+- **AI:** transformers + FinBERT (PyTorch by default: ONNX was ~3x slower on Apple Silicon, see `docs/perf/finbert.md`; ONNX export kept for torch-free images), Anthropic SDK (latest Claude models), sentence-transformers + pgvector (optional).
 - **Frontend:** React + TypeScript (strict) + Vite, TanStack Query, lightweight-charts, Recharts, typed client generated from OpenAPI (`openapi-typescript`).
 - **Infra:** Docker Compose, GitHub Actions, pydantic-settings + `.env`.
 - Auth, if added: PyJWT + pwdlib (argon2). Never python-jose or passlib.
@@ -112,7 +112,7 @@ Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / 
 - [x] Step-by-step implementation plan (`IMPLEMENTATION_PLAN.md`)
 - [x] M0 Foundation
 - [x] M1 Ingestion (optional step 1.21 skipped: needs the full dataset)
-- [ ] M2 News + sentiment
+- [x] M2 News + sentiment
 - [ ] M3 Features + macro
 - [ ] M4 Signals + backtest
 - [ ] M5 Risk & sizing

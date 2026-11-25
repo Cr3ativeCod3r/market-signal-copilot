@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     marketaux_api_key: SecretStr | None = None
     fred_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
+    model_dir: str = Field(default="data/models", description="Exported ML models (gitignored).")
     rate_limits: dict[str, list[tuple[int, float]]] = Field(
         default={
             "tiingo": [(50, 3600), (1000, 86400)],
