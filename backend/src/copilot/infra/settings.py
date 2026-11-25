@@ -1,0 +1,51 @@
+"""Typed application settings loaded from the environment (12-factor).
+
+Every tunable value lives here, so no URL, limit or secret is hardcoded
+elsewhere in the codebase.
+"""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, PostgresDsn, RedisDsn, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application configuration.
+
+    Values come from environment variables prefixed with ``COPILOT_``
+    (or a local ``.env`` file). Secrets use ``SecretStr`` so they never
+    appear in logs or reprs.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="COPILOT_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    env: Literal["dev", "test", "prod"] = "dev"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    database_url: PostgresDsn = Field(
+        default=PostgresDsn("postgresql+asyncpg://copilot:copilot@localhost:5432/copilot"),
+    )
+    redis_url: RedisDsn = Field(default=RedisDsn("redis://localhost:6379/0"))
+
+    tiingo_api_key: SecretStr | None = None
+    finnhub_api_key: SecretStr | None = None
+    marketaux_api_key: SecretStr | None = None
+    fred_api_key: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
+    sec_user_agent: str = Field(
+        default="market-signal-copilot (set COPILOT_SEC_USER_AGENT)",
+        description="SEC EDGAR requires a User-Agent with contact details.",
+    )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return the process-wide settings instance (cached)."""
+    return Settings()
