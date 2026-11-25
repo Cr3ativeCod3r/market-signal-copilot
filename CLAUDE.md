@@ -114,7 +114,7 @@ Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / 
 - [x] M1 Ingestion (optional step 1.21 skipped: needs the full dataset)
 - [x] M2 News + sentiment
 - [x] M3 Features + macro
-- [ ] M4 Signals + backtest
+- [x] M4 Signals + backtest
 - [ ] M5 Risk & sizing
 - [ ] M6 AI explain
 - [ ] M7 Frontend
