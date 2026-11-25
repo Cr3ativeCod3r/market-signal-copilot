@@ -6,7 +6,7 @@ An AI-assisted signal and risk engine for US stocks that suggests what to watch,
 > Every major design decision in this project traces back to a specific chapter of the book. Each one is recorded in an Architecture Decision Record together with the alternatives considered and the evidence (test, metric or script) that it works. The full mapping lives in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
 
 > [!NOTE]
-> **Status: in development (M0–M2 of M8 done).** The data foundation is built and tested: resilient ingestion of prices, news and SEC 8-K events into a bitemporal store, plus FinBERT sentiment. Signals, risk, the API and the UI below are still planned (see [Roadmap](#roadmap)).
+> **Status: in development (M0–M3 of M8 done).** The data foundation is built and tested: resilient ingestion of prices, news, SEC 8-K events and FRED macro vintages into a bitemporal store, FinBERT sentiment, and a point-in-time feature store with Parquet snapshots. Signals, risk, the API and the UI below are still planned (see [Roadmap](#roadmap)).
 
 ## How DDIA shapes the design
 
@@ -14,8 +14,9 @@ The core thesis: **raw market data is an immutable, bitemporal system of record.
 
 | DDIA idea | Problem in this project | Design decision | ADR |
 |---|---|---|---|
-| Systems of record vs derived data (ch. 1) | Signal logic changes often, while provider APIs have tight rate limits | Append-only `raw` schema. All `derived` data rebuildable with zero network calls | [001](docs/adr/001-system-of-record-vs-derived-data.md) |
-| Event time vs processing time (ch. 12) | **Look-ahead bias**: a backtest that "knows" news or price corrections before they were published | Bitemporal model (`event_time` + `known_at`). Every feature is computed point-in-time through one `as_of(t)` function, verified by property-based tests | [006](docs/adr/006-bitemporal-point-in-time.md) |
+| Systems of record vs derived data (ch. 1) | Signal logic changes often, while provider APIs have tight rate limits | Append-only `raw` schema. `copilot rebuild` drops and rebuilds `derived` with zero network calls and checks a content digest | [001](docs/adr/001-system-of-record-vs-derived-data.md) |
+| Event time vs processing time (ch. 12) | **Look-ahead bias**: a backtest that "knows" news or price corrections before they were published | Bitemporal model (`event_time` + `known_at`). Every feature is computed point-in-time through the as-of readers, verified by property-based tests and an import-linter contract | [006](docs/adr/006-bitemporal-point-in-time.md) |
+| Straggler events and corrections (ch. 12) | Macro data is revised. News and bars arrive late | Features carry a knowledge cutoff. ALFRED vintages are used per session. Late data appends a corrected feature version, never an overwrite | [019](docs/adr/019-knowledge-cutoff-and-vintages.md) |
 | Retry storms, circuit breakers, token buckets (ch. 2) | Free data APIs allow as little as 25–1000 requests per day | Per-provider token bucket in Redis, backoff with jitter, circuit breaker, provider fallback chain | [005](docs/adr/005-overload-protection.md) |
 | Network calls are not function calls (ch. 5, 9) | Timeouts with unknown outcomes, partial failures | Explicit timeouts, typed transient/permanent errors, retries for idempotent calls only | [004](docs/adr/004-network-failures.md) |
 | Percentiles and tail latency amplification (ch. 2) | One slow upstream call slows the whole user request | No external API on a user request path. SLOs defined at p95/p99 | [003](docs/adr/003-nonfunctional-requirements.md) |
@@ -94,7 +95,7 @@ Knowing when *not* to use a tool matters as much as knowing the tool.
 - [x] M0 Foundation: project skeleton, CI, Docker Compose, first ADRs
 - [x] M1 Ingestion: providers, rate limiting, fallback, bitemporal storage
 - [x] M2 News, SEC 8-K events and FinBERT sentiment ([evaluation](docs/ml/finbert-eval.md), [benchmark](docs/perf/finbert.md))
-- [ ] M3 Point-in-time features and macro
+- [x] M3 Point-in-time features and macro ([feature catalog](docs/features.md))
 - [ ] M4 Signals and walk-forward backtests
 - [ ] M5 Risk and position sizing
 - [ ] M6 LLM explanations
