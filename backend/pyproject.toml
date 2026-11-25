@@ -4,8 +4,10 @@ version = "0.1.0"
 description = "AI-assisted signal and risk engine for US stocks."
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.165.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
+    "structlog>=26.1.0",
 ]
 
 [build-system]
@@ -17,6 +19,7 @@ packages = ["src/copilot"]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28.1",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
