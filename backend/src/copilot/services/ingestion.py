@@ -83,6 +83,8 @@ class IngestionService:
             return Step(f"batch-{index}", run)
 
         known = [s for s in symbols if s in ids]
+        if unknown := sorted(set(symbols) - set(ids)):
+            log.warning("ingest_unknown_symbols", count=len(unknown), sample=unknown[:10])
         batches = [known[i : i + BATCH_SIZE] for i in range(0, len(known), BATCH_SIZE)]
         steps = [batch_step(b, i) for i, b in enumerate(batches)]
         try:

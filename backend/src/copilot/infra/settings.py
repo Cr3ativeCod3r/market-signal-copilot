@@ -50,9 +50,12 @@ class Settings(BaseSettings):
         },
         description="Per provider: list of (capacity, window_seconds) token buckets.",
     )
-    sec_user_agent: str = Field(
-        default="market-signal-copilot (set COPILOT_SEC_USER_AGENT)",
-        description="SEC EDGAR requires a User-Agent with contact details.",
+    contact_user_agent: str = Field(
+        default="market-signal-copilot/0.1",
+        description=(
+            "User-Agent for SEC EDGAR and Wikipedia. Both require contact details, "
+            'e.g. "market-signal-copilot/0.1 (you@example.com)". Without them they return 403.'
+        ),
     )
 
 

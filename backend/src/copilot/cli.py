@@ -1,0 +1,122 @@
+"""``copilot`` command-line interface for operators.
+
+copilot universe load
+copilot ingest backfill --from 2005-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
+"""
+
+import argparse
+import asyncio
+import hashlib
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+from datetime import date
+
+import httpx
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from copilot.adapters.sp500_sources import (
+    HISTORY_URL,
+    WIKIPEDIA_URL,
+    parse_membership_history,
+    parse_wikipedia_constituents,
+)
+from copilot.domain.calendar import NyseCalendar
+from copilot.infra.clock import SystemClock
+from copilot.infra.db import create_engine, create_session_factory
+from copilot.infra.logging import configure_logging
+from copilot.infra.settings import Settings, get_settings
+from copilot.jobs.fencing import LeaseManager
+from copilot.jobs.runner import RunOutcome
+from copilot.repositories.instruments import InstrumentRepository
+from copilot.services.ingestion import IngestionService
+from copilot.services.universe import build_universe
+from copilot.wiring import build_market_data
+
+Sessions = async_sessionmaker[AsyncSession]
+
+
+@asynccontextmanager
+async def _infra(
+    settings: Settings,
+) -> AsyncIterator[tuple[async_sessionmaker[AsyncSession], Redis]]:
+    engine = create_engine(settings)
+    redis = Redis.from_url(str(settings.redis_url))
+    try:
+        yield create_session_factory(engine), redis
+    finally:
+        await engine.dispose()
+        await redis.aclose()
+
+
+async def load_universe(settings: Settings) -> int:
+    headers = {"User-Agent": settings.contact_user_agent}
+    async with httpx.AsyncClient(headers=headers, timeout=30) as client:
+        current = (await client.get(WIKIPEDIA_URL)).raise_for_status().text
+        history = (await client.get(HISTORY_URL)).raise_for_status().text
+    universe = build_universe(
+        parse_wikipedia_constituents(current), parse_membership_history(history)
+    )
+    async with _infra(settings) as (sessions, _), sessions() as s, s.begin():
+        await InstrumentRepository(s).upsert(universe)
+    return len(universe)
+
+
+async def backfill(
+    service: IngestionService, symbols: Sequence[str], start: date, end: date
+) -> RunOutcome | None:
+    """One request per symbol for the whole range, checkpointed in batches."""
+    digest = hashlib.sha1(",".join(sorted(symbols)).encode()).hexdigest()[:12]
+    key = f"backfill:{start}:{end}:{digest}"
+    return await service.ingest(symbols, start, end, partition_key=key)
+
+
+async def _backfill_command(settings: Settings, start: date, end: date, tickers: list[str]) -> str:
+    clock = SystemClock()
+    async with _infra(settings) as (sessions, redis):
+        if not tickers:
+            async with sessions() as s:
+                tickers = [i.symbol for i in await InstrumentRepository(s).all()]
+        service = IngestionService(
+            sessions,
+            build_market_data(settings, redis, clock),
+            LeaseManager(redis, sessions),
+            NyseCalendar(),
+            clock,
+        )
+        outcome = await backfill(service, tickers, start, end)
+    return f"backfill {start}..{end} for {len(tickers)} symbols: {outcome}"
+
+
+def _symbols(value: str) -> list[str]:
+    return [t.strip().upper() for t in value.split(",") if t.strip()]
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="copilot")
+    sub = parser.add_subparsers(dest="group", required=True)
+
+    universe = sub.add_parser("universe").add_subparsers(dest="cmd", required=True)
+    universe.add_parser("load", help="load S&P 500 members (past and present) and ETFs")
+
+    ingest = sub.add_parser("ingest").add_subparsers(dest="cmd", required=True)
+    bf = ingest.add_parser("backfill", help="fetch daily bars for a date range")
+    bf.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
+    bf.add_argument("--to", dest="end", type=date.fromisoformat, default=date.today())
+    bf.add_argument(
+        "--tickers", type=lambda v: [t.strip().upper() for t in v.split(",")], default=[]
+    )
+
+    args = parser.parse_args(argv)
+    settings = get_settings()
+    configure_logging(settings.log_level, json=False)
+
+    if args.group == "universe":
+        print(f"loaded {asyncio.run(load_universe(settings))} instruments")
+    elif args.group == "ingest":
+        end = args.end or SystemClock().now().date()
+        print(asyncio.run(_backfill_command(settings, args.start, end, args.tickers)))
+
+
+if __name__ == "__main__":
+    main()
