@@ -40,5 +40,18 @@ services:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
 
+  worker:
+    build: ./backend
+    command: ["arq", "copilot.worker.main.WorkerSettings"]
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      COPILOT_DATABASE_URL: postgresql+asyncpg://copilot:copilot@postgres:5432/copilot
+      COPILOT_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
 volumes:
   pgdata:
