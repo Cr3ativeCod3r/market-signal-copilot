@@ -1,4 +1,4 @@
-.PHONY: help up down logs lint fmt test test-unit
+.PHONY: help up down logs migrate lint fmt test test-unit
 
 help:  ## Show available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -11,6 +11,9 @@ down:  ## Stop the stack
 
 logs:  ## Tail API logs
 	docker compose logs -f api
+
+migrate:  ## Apply database migrations inside the API container
+	docker compose exec api alembic upgrade head
 
 lint:  ## Ruff + mypy strict
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy
