@@ -25,5 +25,7 @@ jobs:
         run: uv run ruff check . && uv run ruff format --check .
       - name: Type check
         run: uv run mypy
+      - name: Architecture contracts
+        run: uv run lint-imports
       - name: Tests (integration tests use Docker via testcontainers)
         run: uv run pytest

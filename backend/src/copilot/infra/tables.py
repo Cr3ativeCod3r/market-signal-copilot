@@ -10,8 +10,10 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Column,
+    Computed,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     MetaData,
@@ -138,6 +140,19 @@ corporate_events = Table(
     schema="raw",
 )
 
+macro_observations = Table(
+    "macro_observations",
+    metadata,
+    Column("series_id", Text, primary_key=True),
+    Column("observation_date", Date, primary_key=True),
+    Column("vintage_date", Date, primary_key=True),
+    Column("value", Float),
+    Column("source", Text, nullable=False),
+    Column("payload_id", BigInteger, ForeignKey("raw.provider_payloads.id")),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="raw",
+)
+
 sentiment_scores = Table(
     "sentiment_scores",
     metadata,
@@ -148,6 +163,23 @@ sentiment_scores = Table(
     Column("negative", REAL, nullable=False),
     Column("neutral", REAL, nullable=False),
     Column("score", REAL, nullable=False),
+    Column("computed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="derived",
+)
+
+features = Table(
+    "features",
+    metadata,
+    Column("instrument_id", Integer, ForeignKey("raw.instruments.id"), primary_key=True),
+    Column("as_of_date", Date, primary_key=True),
+    Column("feature_set_version", Text, primary_key=True),
+    Column("version", Integer, primary_key=True, server_default="1"),
+    Column("values", JSONB, nullable=False),
+    Column("missing", ARRAY(Text), nullable=False, server_default="{}"),
+    Column("incomplete", Boolean, Computed("cardinality(missing) > 0")),
+    Column("pipeline_version", Text, nullable=False),
+    Column("input_snapshot_id", Text, nullable=False),
+    Column("knowledge_cutoff", DateTime(timezone=True), nullable=False),
     Column("computed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     schema="derived",
 )

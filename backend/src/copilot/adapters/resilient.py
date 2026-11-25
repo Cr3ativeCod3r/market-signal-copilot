@@ -21,6 +21,7 @@ from copilot.infra.metrics import PROVIDER_LATENCY, PROVIDER_REQUESTS
 from copilot.infra.rate_limit import RateLimiter
 from copilot.infra.retry import RetryPolicy, with_retry
 from copilot.ports.errors import ProviderError, ProviderNotFound
+from copilot.ports.macro import MacroFetchResult, MacroProvider
 from copilot.ports.market_data import FetchResult, MarketDataProvider
 from copilot.ports.news import NewsFetchResult, NewsProvider
 
@@ -89,6 +90,22 @@ class ResilientNewsProvider:
         return await self._resilience.run(
             lambda: self._inner.fetch_company_news(symbol, start, end)
         )
+
+
+class ResilientMacroProvider:
+    def __init__(
+        self,
+        inner: MacroProvider,
+        limiter: RateLimiter,
+        breaker: CircuitBreaker,
+        policy: RetryPolicy | None = None,
+    ) -> None:
+        self.name = inner.name
+        self._inner = inner
+        self._resilience = Resilience(inner.name, limiter, breaker, policy)
+
+    async def fetch_series(self, series_id: str, start: date) -> MacroFetchResult:
+        return await self._resilience.run(lambda: self._inner.fetch_series(series_id, start))
 
 
 async def _first_success[T](

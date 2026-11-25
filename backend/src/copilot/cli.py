@@ -2,6 +2,10 @@
 
 copilot universe load
 copilot ingest backfill --from 2005-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
+copilot macro backfill [--from 1990-01-01] [--series VIXCLS,T10Y2Y]
+copilot features build --from 2015-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
+copilot rebuild --from 2015-01-01 [--to 2025-12-31]   (drop + rebuild derived, no network)
+copilot snapshot export --from 2015-01-01 [--to 2025-12-31]
 """
 
 import argparse
@@ -10,6 +14,7 @@ import hashlib
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import date
+from pathlib import Path
 
 import httpx
 from redis.asyncio import Redis
@@ -28,10 +33,14 @@ from copilot.infra.logging import configure_logging
 from copilot.infra.settings import Settings, get_settings
 from copilot.jobs.fencing import LeaseManager
 from copilot.jobs.runner import RunOutcome
+from copilot.pipelines.features import FeatureInputs, build_features
+from copilot.pipelines.rebuild import rebuild_derived
 from copilot.repositories.instruments import InstrumentRepository
 from copilot.services.ingestion import IngestionService
+from copilot.services.macro import ingest_macro
 from copilot.services.universe import build_universe
-from copilot.wiring import build_market_data
+from copilot.snapshots.export import export_snapshot
+from copilot.wiring import build_macro, build_market_data
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -88,6 +97,68 @@ async def _backfill_command(settings: Settings, start: date, end: date, tickers:
     return f"backfill {start}..{end} for {len(tickers)} symbols: {outcome}"
 
 
+async def _macro_command(settings: Settings, start: date, series: list[str]) -> str:
+    async with _infra(settings) as (sessions, redis):
+        inserted = await ingest_macro(
+            sessions, build_macro(settings, redis, SystemClock()), series, start
+        )
+    return f"macro vintages inserted: {inserted}"
+
+
+def feature_inputs(settings: Settings) -> FeatureInputs:
+    return FeatureInputs(settings.macro_series, settings.sentiment_model_version)
+
+
+async def _features_command(settings: Settings, start: date, end: date, tickers: list[str]) -> str:
+    async with _infra(settings) as (sessions, _):
+        if not tickers:
+            async with sessions() as s:
+                tickers = [i.symbol for i in await InstrumentRepository(s).all()]
+        report = await build_features(
+            sessions,
+            NyseCalendar(),
+            feature_inputs(settings),
+            tickers,
+            start,
+            end,
+            knowledge_cutoff=SystemClock().now(),
+        )
+    return f"features {start}..{end}: {report}"
+
+
+async def _rebuild_command(settings: Settings, start: date, end: date) -> str:
+    async with _infra(settings) as (sessions, _):
+        async with sessions() as s:
+            tickers = [i.symbol for i in await InstrumentRepository(s).all()]
+        report = await rebuild_derived(
+            sessions,
+            NyseCalendar(),
+            feature_inputs(settings),
+            tickers,
+            start,
+            end,
+            knowledge_cutoff=SystemClock().now(),
+        )
+    verdict = "identical" if report.identical else "CHANGED"
+    return (
+        f"rebuilt {start}..{end}: deleted {report.deleted}, wrote {report.features.inserted} rows; "
+        f"digest {report.digest_before[:12]} -> {report.digest_after[:12]} ({verdict})"
+    )
+
+
+async def _snapshot_command(settings: Settings, start: date, end: date) -> str:
+    async with _infra(settings) as (sessions, _):
+        snapshot_id = await export_snapshot(
+            sessions,
+            Path(settings.snapshot_dir),
+            start,
+            end,
+            SystemClock().now(),
+            settings.benchmark_symbol,
+        )
+    return f"snapshot {snapshot_id} in {settings.snapshot_dir}/{snapshot_id}"
+
+
 def _symbols(value: str) -> list[str]:
     return [t.strip().upper() for t in value.split(",") if t.strip()]
 
@@ -107,6 +178,26 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--tickers", type=lambda v: [t.strip().upper() for t in v.split(",")], default=[]
     )
 
+    macro = sub.add_parser("macro").add_subparsers(dest="cmd", required=True)
+    mb = macro.add_parser("backfill", help="fetch every vintage of the FRED regime series")
+    mb.add_argument("--from", dest="start", type=date.fromisoformat, default=date(1990, 1, 1))
+    mb.add_argument("--series", type=_symbols, default=[])
+
+    feats = sub.add_parser("features").add_subparsers(dest="cmd", required=True)
+    fb = feats.add_parser("build", help="compute point-in-time features (no network)")
+    fb.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
+    fb.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
+    fb.add_argument("--tickers", type=_symbols, default=[])
+
+    rb = sub.add_parser("rebuild", help="drop and rebuild derived data from raw (no network)")
+    rb.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
+    rb.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
+
+    snap = sub.add_parser("snapshot").add_subparsers(dest="cmd", required=True)
+    se = snap.add_parser("export", help="freeze features and prices into Parquet")
+    se.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
+    se.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
+
     args = parser.parse_args(argv)
     settings = get_settings()
     configure_logging(settings.log_level, json=False)
@@ -116,6 +207,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     elif args.group == "ingest":
         end = args.end or SystemClock().now().date()
         print(asyncio.run(_backfill_command(settings, args.start, end, args.tickers)))
+    elif args.group == "features":
+        end = args.end or SystemClock().now().date()
+        print(asyncio.run(_features_command(settings, args.start, end, args.tickers)))
+    elif args.group == "rebuild":
+        end = args.end or SystemClock().now().date()
+        print(asyncio.run(_rebuild_command(settings, args.start, end)))
+    elif args.group == "snapshot":
+        end = args.end or SystemClock().now().date()
+        print(asyncio.run(_snapshot_command(settings, args.start, end)))
+    elif args.group == "macro":
+        series = args.series or settings.macro_series
+        print(asyncio.run(_macro_command(settings, args.start, series)))
 
 
 if __name__ == "__main__":

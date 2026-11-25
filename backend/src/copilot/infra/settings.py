@@ -51,6 +51,20 @@ class Settings(BaseSettings):
         },
         description="Per provider: list of (capacity, window_seconds) token buckets.",
     )
+    sentiment_model_version: str = Field(
+        default="ProsusAI/finbert@torch",
+        description="Which sentiment scores feed the features (model_version in derived).",
+    )
+    snapshot_dir: str = Field(
+        default="data/snapshots", description="Parquet snapshots (gitignored)."
+    )
+    benchmark_symbol: str = Field(
+        default="SPY", description="Buy-and-hold benchmark for backtests."
+    )
+    macro_series: list[str] = Field(
+        default=["VIXCLS", "T10Y2Y", "DFF"],
+        description="FRED series for the macro regime: VIX close, 10Y-2Y spread, Fed funds.",
+    )
     contact_user_agent: str = Field(
         default="market-signal-copilot/0.1",
         description=(

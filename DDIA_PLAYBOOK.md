@@ -43,6 +43,7 @@ Priorities: **P1** = core, must have. **P2** = strong addition, do it if the pla
 | 4 | A network call is not a function call: timeouts, partial failures | 5 / 182–183; 9 / 347–355 | P1 | M1 | 004 |
 | 5 | Overload: retry storms, backoff + jitter, circuit breaker, token bucket, load shedding | 2 / 37–38 | P1 | M1 | 005 |
 | 6 | **Event time vs processing time → bitemporal model, point-in-time** | 12 / 518–523 | **P1 (star)** | M1, M3 | 006 |
+| 6b | Knowledge cutoff, macro vintages, versioned feature corrections (extends idea 6) | 12 / 518–523 | P1 | M3 | 019 |
 | 7 | Immutable log + materialized views ("light" event sourcing/CQRS) | 3 / 101; 4 / 143; 12 / 508 | P1 | M1, M4 | 007 |
 | 8 | Idempotency and the end-to-end argument (request ID from the client) | 13 / 562–566; 8 / 334 | P1 | M1, M7 | 008 |
 | 9 | Batch: immutable inputs, deterministic outputs, *human fault tolerance* | 11 / 451–452 | P1 | M4 | 009 |
@@ -385,7 +386,7 @@ The canonical template lives in `.claude/skills/adr-writer/SKILL.md`. Use that s
 | M0 Foundation | 1, 2, 3, 10 (API /v1, Alembic), 17 (Clock port), 18 (testcontainers/hypothesis setup) | 001, 002, 003, 010 |
 | M1 Ingestion | 4, 5, 6 (bitemporal model), 7 (append-only), 8 (upserts), 11, 12, 15 (indexes), 16 (constraints, quarantine) | 004, 005, 006, 007, 008, 011, 012, 015, 016 |
 | M2 News + sentiment | 6 (`published_at` vs `known_at`), 8 (dedup via `url_hash`), 1 (sentiment as derived data with `model_version`) | — |
-| M3 Features + macro | 6 (`as_of()` + hypothesis test), 17 (exchange calendar), FRED vintages | — |
+| M3 Features + macro | 6 (`as_of()` + hypothesis test), 17 (exchange calendar), FRED vintages | 019 |
 | M4 Signals + backtest | 9 (Parquet snapshot, determinism), 15 (DuckDB), 7 (views) | 009 |
 | M5 Risk & sizing | 18 (risk invariants in hypothesis) | — |
 | M6 AI explain | 5 (load shedding on `/explain`), 3 (TTFT SLO), 19 (grounding), 14 (outbox) | 014, 018 |
