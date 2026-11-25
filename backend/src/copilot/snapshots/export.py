@@ -1,5 +1,6 @@
 """Export a feature snapshot from the feature store (read-only on the database)."""
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from pathlib import Path
 
@@ -23,14 +24,16 @@ async def export_snapshot(
     end: date,
     knowledge_cutoff: datetime,
     benchmark: str,
+    symbols: Sequence[str] | None = None,
 ) -> str:
     """Freeze features in ``[start, end]`` and prices up to the cutoff. Returns the snapshot id.
 
     Prices run past ``end`` (up to the cutoff) so forward-return labels of the
     last sessions can be computed. The benchmark's prices are always included.
+    ``symbols`` restricts the snapshot to those stocks (default: all with features).
     """
     async with sessions() as s:
-        features = await FeatureReader(s).frame(start, end, knowledge_cutoff)
+        features = await FeatureReader(s).frame(start, end, knowledge_cutoff, symbols=symbols)
         if features.empty:
             raise EmptySnapshot(f"no features between {start} and {end}")
         symbols = sorted({*features["symbol"], benchmark})

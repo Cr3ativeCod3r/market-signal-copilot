@@ -5,7 +5,7 @@ copilot ingest backfill --from 2005-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT
 copilot macro backfill [--from 1990-01-01] [--series VIXCLS,T10Y2Y]
 copilot features build --from 2015-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
 copilot rebuild --from 2015-01-01 [--to 2025-12-31]   (drop + rebuild derived, no network)
-copilot snapshot export --from 2015-01-01 [--to 2025-12-31]
+copilot snapshot export --from 2015-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
 copilot backtest run --snapshot <id> [--strategy lgbm|baseline] [--seed 0]
 copilot signals generate [--day 2025-03-28]
 """
@@ -152,7 +152,7 @@ async def _rebuild_command(settings: Settings, start: date, end: date) -> str:
     )
 
 
-async def _snapshot_command(settings: Settings, start: date, end: date) -> str:
+async def _snapshot_command(settings: Settings, start: date, end: date, tickers: list[str]) -> str:
     async with _infra(settings) as (sessions, _):
         snapshot_id = await export_snapshot(
             sessions,
@@ -161,6 +161,7 @@ async def _snapshot_command(settings: Settings, start: date, end: date) -> str:
             end,
             SystemClock().now(),
             settings.benchmark_symbol,
+            tickers or None,
         )
     return f"snapshot {snapshot_id} in {settings.snapshot_dir}/{snapshot_id}"
 
@@ -222,6 +223,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     se = snap.add_parser("export", help="freeze features and prices into Parquet")
     se.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
     se.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
+    se.add_argument("--tickers", type=_symbols, default=[])
 
     bt = sub.add_parser("backtest").add_subparsers(dest="cmd", required=True)
     br = bt.add_parser("run", help="walk-forward backtest on a snapshot (cached by inputs)")
@@ -250,7 +252,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(asyncio.run(_rebuild_command(settings, args.start, end)))
     elif args.group == "snapshot":
         end = args.end or SystemClock().now().date()
-        print(asyncio.run(_snapshot_command(settings, args.start, end)))
+        print(asyncio.run(_snapshot_command(settings, args.start, end, args.tickers)))
     elif args.group == "backtest":
         print(asyncio.run(_backtest_command(settings, args.snapshot, args.strategy, args.seed)))
     elif args.group == "signals":
