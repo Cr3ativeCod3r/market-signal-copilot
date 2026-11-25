@@ -46,6 +46,7 @@ packages = ["src/copilot"]
 dev = [
     "httpx>=0.28.1",
     "hypothesis>=6.170.17",
+    "import-linter>=2.17",
     "mypy>=2.4.1",
     "pandas-stubs>=3.1.0.261029",
     "pre-commit>=4.7.0",
@@ -91,3 +92,30 @@ markers = [
     "integration: needs Docker (testcontainers)",
     "ml: needs the optional ml extra and downloads model weights",
 ]
+
+# Architecture rules, checked by `lint-imports` (make lint) and tests/unit/test_architecture.py.
+[tool.importlinter]
+root_package = "copilot"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+id = "pure-core"
+name = "Domain and feature logic stay pure: no database, HTTP or adapters"
+type = "forbidden"
+source_modules = ["copilot.domain", "copilot.features"]
+forbidden_modules = [
+    "copilot.infra",
+    "copilot.adapters",
+    "copilot.repositories",
+    "sqlalchemy",
+    "httpx",
+    "fastapi",
+]
+
+[[tool.importlinter.contracts]]
+id = "features-read-as-of"
+name = "Feature pipeline reads raw data only through the as-of readers"
+type = "forbidden"
+source_modules = ["copilot.pipelines.features"]
+forbidden_modules = ["copilot.infra.tables"]
+allow_indirect_imports = true  # the readers themselves use the tables

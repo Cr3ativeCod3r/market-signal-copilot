@@ -15,8 +15,8 @@ logs:  ## Tail API logs
 migrate:  ## Apply database migrations inside the API container
 	docker compose exec api alembic upgrade head
 
-lint:  ## Ruff + mypy strict
-	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy
+lint:  ## Ruff + mypy strict + architecture contracts
+	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports
 
 fmt:  ## Auto-format
 	cd backend && uv run ruff check --fix . && uv run ruff format .
