@@ -6,7 +6,7 @@ An AI-assisted signal and risk engine for US stocks that suggests what to watch,
 > Every major design decision in this project traces back to a specific chapter of the book. Each one is recorded in an Architecture Decision Record together with the alternatives considered and the evidence (test, metric or script) that it works. The full mapping lives in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
 
 > [!NOTE]
-> **Status: design phase.** Research, architecture and the build plan are done. Implementation starts with milestone M0 (see [Roadmap](#roadmap)). Capabilities below are planned, not shipped, and this README is updated as each milestone lands.
+> **Status: in development (M0–M2 of M8 done).** The data foundation is built and tested: resilient ingestion of prices, news and SEC 8-K events into a bitemporal store, plus FinBERT sentiment. Signals, risk, the API and the UI below are still planned (see [Roadmap](#roadmap)).
 
 ## How DDIA shapes the design
 
@@ -71,7 +71,7 @@ US market only, by design: a niche the free data ecosystem covers well (official
 
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, PostgreSQL, Redis, ARQ, httpx, tenacity
 - **Analytics and ML:** pandas, NumPy, SciPy, scikit-learn, LightGBM, pandera, DuckDB, PyArrow, exchange_calendars
-- **AI:** FinBERT (ONNX Runtime), Anthropic Claude API (tool use, structured output)
+- **AI:** FinBERT (PyTorch, with an ONNX export for torch-free deployment), Anthropic Claude API (tool use, structured output)
 - **Frontend:** React, TypeScript (strict), Vite, TanStack Query, lightweight-charts
 - **Quality:** pytest, hypothesis, testcontainers, respx, Playwright, Vitest, ruff, mypy `--strict`
 - **Ops:** Docker Compose, GitHub Actions, structlog, OpenTelemetry, Prometheus
@@ -91,9 +91,9 @@ Knowing when *not* to use a tool matters as much as knowing the tool.
 
 - [x] Data provider research and project selection
 - [x] DDIA design playbook
-- [ ] M0 Foundation: project skeleton, CI, Docker Compose, first ADRs
-- [ ] M1 Ingestion: providers, rate limiting, fallback, bitemporal storage
-- [ ] M2 News and FinBERT sentiment
+- [x] M0 Foundation: project skeleton, CI, Docker Compose, first ADRs
+- [x] M1 Ingestion: providers, rate limiting, fallback, bitemporal storage
+- [x] M2 News, SEC 8-K events and FinBERT sentiment ([evaluation](docs/ml/finbert-eval.md), [benchmark](docs/perf/finbert.md))
 - [ ] M3 Point-in-time features and macro
 - [ ] M4 Signals and walk-forward backtests
 - [ ] M5 Risk and position sizing
