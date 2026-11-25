@@ -25,3 +25,28 @@ def test_finbert_reads_financial_tone() -> None:
 
     assert good.label == "positive"
     assert bad.label == "negative"
+
+
+SENTENCES = [
+    "Net income rose 25% and the board approved a larger buyback.",
+    "The firm missed estimates and cut its dividend.",
+    "The annual meeting will be held on May 5.",
+    "Regulators opened an investigation into the bank's lending practices.",
+    "Shares jumped after the merger was approved.",
+]
+
+
+@pytest.mark.ml
+def test_onnx_export_matches_pytorch(tmp_path_factory: pytest.TempPathFactory) -> None:
+    pytest.importorskip("onnxruntime")
+    from copilot.adapters.finbert import FinbertOnnx, FinbertTransformers, export_onnx
+
+    directory = tmp_path_factory.mktemp("finbert")
+    export_onnx(str(directory))
+
+    torch_scores = FinbertTransformers().score(SENTENCES)
+    onnx_scores = FinbertOnnx(str(directory)).score(SENTENCES)
+
+    assert [s.label for s in onnx_scores] == [s.label for s in torch_scores]
+    for a, b in zip(onnx_scores, torch_scores, strict=True):
+        assert a.score == pytest.approx(b.score, abs=1e-4)
