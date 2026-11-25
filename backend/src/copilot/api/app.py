@@ -4,6 +4,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.responses import Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from redis.asyncio import Redis
 
 from copilot import __version__
 from copilot.api import health
@@ -11,6 +14,8 @@ from copilot.api.health import ReadinessCheck
 from copilot.api.problems import install_problem_handlers
 from copilot.infra.db import create_engine, create_session_factory, database_check
 from copilot.infra.logging import RequestIdMiddleware, configure_logging
+from copilot.infra.metrics import MetricsMiddleware
+from copilot.infra.rate_limit import redis_check
 from copilot.infra.settings import Settings, get_settings
 
 
@@ -28,11 +33,13 @@ def create_app(
     settings = settings or get_settings()
     configure_logging(settings.log_level, json=settings.env != "dev")
     engine = create_engine(settings)
+    redis = Redis.from_url(str(settings.redis_url))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         await engine.dispose()
+        await redis.aclose()
 
     app = FastAPI(
         title="Market Signal Copilot API",
@@ -43,10 +50,19 @@ def create_app(
     app.state.settings = settings
     app.state.engine = engine
     app.state.sessions = create_session_factory(engine)
+    app.state.redis = redis
     app.state.readiness_checks = (
-        readiness_checks if readiness_checks is not None else {"database": database_check(engine)}
+        readiness_checks
+        if readiness_checks is not None
+        else {"database": database_check(engine), "redis": redis_check(redis)}
     )
+    app.add_middleware(MetricsMiddleware)
     app.add_middleware(RequestIdMiddleware)
     install_problem_handlers(app)
     app.include_router(health.router)
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics() -> Response:
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
     return app

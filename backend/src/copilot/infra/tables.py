@@ -1,0 +1,100 @@
+"""SQLAlchemy Core table definitions mirroring the Alembic migrations.
+
+Migrations are the source of truth for DDL. These definitions exist only
+to build typed queries, and an integration test checks they match the
+migrated database.
+"""
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    MetaData,
+    Numeric,
+    Table,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+
+metadata = MetaData()
+
+instruments = Table(
+    "instruments",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("symbol", Text, nullable=False, unique=True),
+    Column("name", Text, nullable=False),
+    Column("cik", Integer),
+    Column("exchange", Text),
+    Column("sector", Text),
+    Column("is_etf", Boolean, nullable=False),
+    Column("sp500_added", Date),
+    Column("sp500_removed", Date),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="raw",
+)
+
+provider_payloads = Table(
+    "provider_payloads",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("source", Text, nullable=False),
+    Column("endpoint", Text, nullable=False),
+    Column("request_params", JSONB, nullable=False),
+    Column("payload", JSONB, nullable=False),
+    Column("parser_version", Integer, nullable=False),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="raw",
+)
+
+price_bars = Table(
+    "price_bars",
+    metadata,
+    Column("instrument_id", Integer, ForeignKey("raw.instruments.id"), primary_key=True),
+    Column("bar_date", Date, primary_key=True),
+    Column("open", Numeric(18, 6), nullable=False),
+    Column("high", Numeric(18, 6), nullable=False),
+    Column("low", Numeric(18, 6), nullable=False),
+    Column("close", Numeric(18, 6), nullable=False),
+    Column("adj_close", Numeric(18, 6)),
+    Column("volume", BigInteger, nullable=False),
+    Column("source", Text, primary_key=True),
+    Column("payload_id", BigInteger, ForeignKey("raw.provider_payloads.id")),
+    Column("known_at", DateTime(timezone=True), primary_key=True, server_default=func.now()),
+    schema="raw",
+)
+
+quarantine = Table(
+    "quarantine",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("source", Text, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("record", JSONB, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("payload_id", BigInteger, ForeignKey("raw.provider_payloads.id")),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="raw",
+)
+
+job_runs = Table(
+    "job_runs",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("pipeline", Text, nullable=False),
+    Column("partition_key", Text, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("attempt", Integer, nullable=False, server_default="1"),
+    Column("checkpoint", JSONB, nullable=False),
+    Column("fencing_token", BigInteger),
+    Column("started_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("finished_at", DateTime(timezone=True)),
+    Column("error", Text),
+    schema="ops",
+)

@@ -5,15 +5,26 @@ description = "AI-assisted signal and risk engine for US stocks."
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "arq>=0.25.0",
     "asyncpg>=0.32.0",
     "exchange-calendars>=4.13.3",
     "fastapi>=0.165.0",
+    "httpx>=0.28.1",
+    "lxml>=6.1.3",
+    "pandera[pandas]>=0.36.0",
+    "prometheus-client>=0.26.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
+    "redis>=8.2.0",
     "sqlalchemy[asyncio]>=2.1.9",
     "structlog>=26.1.0",
+    "tenacity>=9.2.1",
     "uvicorn[standard]>=0.54.0",
+    "yfinance>=1.8.0",
 ]
+
+[project.scripts]
+copilot = "copilot.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -25,11 +36,13 @@ packages = ["src/copilot"]
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "hypothesis>=6.170.17",
     "mypy>=2.4.1",
     "pandas-stubs>=3.1.0.261029",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "respx>=0.23.1",
     "ruff>=0.17.6",
     "testcontainers[postgres,redis]>=4.15.0",
 ]
@@ -41,6 +54,8 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PT", "N"]
+# Exception names follow the domain vocabulary (ProviderTimeout), not an Error suffix.
+ignore = ["N818"]
 
 [tool.mypy]
 strict = true
@@ -50,7 +65,7 @@ packages = ["copilot"]
 
 [[tool.mypy.overrides]]
 # third-party libraries without type information
-module = ["exchange_calendars.*"]
+module = ["exchange_calendars.*", "yfinance.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
