@@ -7,13 +7,15 @@ only ever see ports.
 import structlog
 from redis.asyncio import Redis
 
-from copilot.adapters.resilient import FallbackProvider, ResilientProvider
+from copilot.adapters.fred import FredProvider
+from copilot.adapters.resilient import FallbackProvider, ResilientMacroProvider, ResilientProvider
 from copilot.adapters.tiingo import TiingoProvider
 from copilot.adapters.yahoo import YahooProvider
 from copilot.infra.circuit_breaker import CircuitBreaker
 from copilot.infra.rate_limit import Limit, RateLimiter
 from copilot.infra.settings import Settings
 from copilot.ports.clock import Clock
+from copilot.ports.macro import MacroProvider
 from copilot.ports.market_data import MarketDataProvider
 
 log = structlog.get_logger()
@@ -42,3 +44,12 @@ def build_market_data(settings: Settings, redis: Redis, clock: Clock) -> MarketD
             )
         )
     return FallbackProvider(chain)
+
+
+def build_macro(settings: Settings, redis: Redis, clock: Clock) -> MacroProvider:
+    """FRED/ALFRED. Raises ``ProviderAuthError`` when no API key is configured."""
+    key = settings.fred_api_key.get_secret_value() if settings.fred_api_key else None
+    fred = FredProvider(key)
+    return ResilientMacroProvider(
+        fred, _limiter(redis, settings, fred.name), CircuitBreaker(redis, fred.name, clock)
+    )

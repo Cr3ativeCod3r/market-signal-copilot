@@ -12,6 +12,7 @@ from sqlalchemy import (
     Column,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     MetaData,
@@ -134,6 +135,19 @@ corporate_events = Table(
     Column("items", ARRAY(Text), nullable=False),
     Column("filed_at", DateTime(timezone=True), nullable=False),
     Column("url", Text, nullable=False),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="raw",
+)
+
+macro_observations = Table(
+    "macro_observations",
+    metadata,
+    Column("series_id", Text, primary_key=True),
+    Column("observation_date", Date, primary_key=True),
+    Column("vintage_date", Date, primary_key=True),
+    Column("value", Float),
+    Column("source", Text, nullable=False),
+    Column("payload_id", BigInteger, ForeignKey("raw.provider_payloads.id")),
     Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     schema="raw",
 )

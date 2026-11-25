@@ -51,6 +51,10 @@ class Settings(BaseSettings):
         },
         description="Per provider: list of (capacity, window_seconds) token buckets.",
     )
+    macro_series: list[str] = Field(
+        default=["VIXCLS", "T10Y2Y", "DFF"],
+        description="FRED series for the macro regime: VIX close, 10Y-2Y spread, Fed funds.",
+    )
     contact_user_agent: str = Field(
         default="market-signal-copilot/0.1",
         description=(

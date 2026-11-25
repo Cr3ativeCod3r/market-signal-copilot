@@ -2,6 +2,7 @@
 
 copilot universe load
 copilot ingest backfill --from 2005-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
+copilot macro backfill [--from 1990-01-01] [--series VIXCLS,T10Y2Y]
 """
 
 import argparse
@@ -30,8 +31,9 @@ from copilot.jobs.fencing import LeaseManager
 from copilot.jobs.runner import RunOutcome
 from copilot.repositories.instruments import InstrumentRepository
 from copilot.services.ingestion import IngestionService
+from copilot.services.macro import ingest_macro
 from copilot.services.universe import build_universe
-from copilot.wiring import build_market_data
+from copilot.wiring import build_macro, build_market_data
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -88,6 +90,14 @@ async def _backfill_command(settings: Settings, start: date, end: date, tickers:
     return f"backfill {start}..{end} for {len(tickers)} symbols: {outcome}"
 
 
+async def _macro_command(settings: Settings, start: date, series: list[str]) -> str:
+    async with _infra(settings) as (sessions, redis):
+        inserted = await ingest_macro(
+            sessions, build_macro(settings, redis, SystemClock()), series, start
+        )
+    return f"macro vintages inserted: {inserted}"
+
+
 def _symbols(value: str) -> list[str]:
     return [t.strip().upper() for t in value.split(",") if t.strip()]
 
@@ -107,6 +117,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--tickers", type=lambda v: [t.strip().upper() for t in v.split(",")], default=[]
     )
 
+    macro = sub.add_parser("macro").add_subparsers(dest="cmd", required=True)
+    mb = macro.add_parser("backfill", help="fetch every vintage of the FRED regime series")
+    mb.add_argument("--from", dest="start", type=date.fromisoformat, default=date(1990, 1, 1))
+    mb.add_argument("--series", type=_symbols, default=[])
+
     args = parser.parse_args(argv)
     settings = get_settings()
     configure_logging(settings.log_level, json=False)
@@ -116,6 +131,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     elif args.group == "ingest":
         end = args.end or SystemClock().now().date()
         print(asyncio.run(_backfill_command(settings, args.start, end, args.tickers)))
+    elif args.group == "macro":
+        series = args.series or settings.macro_series
+        print(asyncio.run(_macro_command(settings, args.start, series)))
 
 
 if __name__ == "__main__":
