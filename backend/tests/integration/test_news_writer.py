@@ -66,7 +66,7 @@ async def test_same_story_from_two_providers_is_stored_once(engine: AsyncEngine)
             await conn.execute(
                 select(func.count())
                 .select_from(news_mentions)
-                .where(news_mentions.c.instrument_id.in_(ids.values()))
+                .where(news_mentions.c.instrument_id.in_([ids["NWA"], ids["NWB"]]))
             )
         ).scalar_one()
     assert articles == 1
