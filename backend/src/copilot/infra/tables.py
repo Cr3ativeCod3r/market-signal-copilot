@@ -19,7 +19,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 metadata = MetaData()
 
@@ -121,5 +121,18 @@ news_mentions = Table(
     metadata,
     Column("article_id", BigInteger, ForeignKey("raw.news_articles.id"), primary_key=True),
     Column("instrument_id", Integer, ForeignKey("raw.instruments.id"), primary_key=True),
+    schema="raw",
+)
+
+corporate_events = Table(
+    "corporate_events",
+    metadata,
+    Column("accession", Text, primary_key=True),
+    Column("instrument_id", Integer, ForeignKey("raw.instruments.id"), nullable=False),
+    Column("form", Text, nullable=False),
+    Column("items", ARRAY(Text), nullable=False),
+    Column("filed_at", DateTime(timezone=True), nullable=False),
+    Column("url", Text, nullable=False),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     schema="raw",
 )
