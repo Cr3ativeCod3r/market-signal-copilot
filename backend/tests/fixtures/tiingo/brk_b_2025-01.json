@@ -1,0 +1,4 @@
+[
+  {"date": "2025-01-02T00:00:00.000Z", "close": 452.5, "high": 455.1, "low": 449.0, "open": 453.0, "volume": 3421000, "adjClose": 452.5, "adjHigh": 455.1, "adjLow": 449.0, "adjOpen": 453.0, "adjVolume": 3421000, "divCash": 0.0, "splitFactor": 1.0},
+  {"date": "2025-01-03T00:00:00.000Z", "close": 454.0, "high": 456.0, "low": 451.2, "open": 452.6, "volume": 2988000, "adjClose": 454.0, "adjHigh": 456.0, "adjLow": 451.2, "adjOpen": 452.6, "adjVolume": 2988000, "divCash": 0.0, "splitFactor": 1.0}
+]
