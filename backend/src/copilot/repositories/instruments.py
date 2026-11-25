@@ -40,7 +40,7 @@ class InstrumentRepository:
 
     async def ids_by_symbol(self) -> dict[str, int]:
         rows = await self._session.execute(select(instruments.c.symbol, instruments.c.id))
-        return {symbol: id_ for symbol, id_ in rows.tuples()}
+        return {symbol: id_ for symbol, id_ in rows}
 
     async def all(self) -> list[Instrument]:
         rows = (await self._session.execute(select(instruments).order_by("symbol"))).mappings()
