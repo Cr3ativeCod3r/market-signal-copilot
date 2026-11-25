@@ -69,3 +69,16 @@ price_bars = Table(
     Column("known_at", DateTime(timezone=True), primary_key=True, server_default=func.now()),
     schema="raw",
 )
+
+quarantine = Table(
+    "quarantine",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("source", Text, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("record", JSONB, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("payload_id", BigInteger, ForeignKey("raw.provider_payloads.id")),
+    Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="raw",
+)
