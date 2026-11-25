@@ -183,3 +183,17 @@ features = Table(
     Column("computed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     schema="derived",
 )
+
+backtest_runs = Table(
+    "backtest_runs",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("cache_key", Text, nullable=False, unique=True),
+    Column("snapshot_id", Text, nullable=False),
+    Column("config", JSONB, nullable=False),
+    Column("code_version", Text, nullable=False),
+    Column("seed", Integer, nullable=False),
+    Column("metrics", JSONB, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="derived",
+)
