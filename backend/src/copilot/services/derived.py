@@ -22,6 +22,7 @@ from copilot.jobs.runner import JobContext, JobRunner, RunOutcome, Step
 from copilot.pipelines.features import FeatureInputs, build_features
 from copilot.pipelines.signals import SignalConfig, generate_signals
 from copilot.ports.clock import Clock
+from copilot.repositories.dashboard import refresh_dashboard
 
 log = structlog.get_logger()
 
@@ -57,11 +58,19 @@ class DailyDerived:
                 report = await generate_signals(self.sessions, session, now, self.signal_config)
                 ctx.state[f"signals-{session}"] = report.written
 
+        async def dashboard_step(ctx: JobContext) -> None:
+            async with self.sessions() as s, s.begin():
+                await refresh_dashboard(s)
+
         try:
             return await JobRunner(self.sessions).run(
                 PIPELINE,
                 day.isoformat(),
-                [Step("features", features_step), Step("signals", signals_step)],
+                [
+                    Step("features", features_step),
+                    Step("signals", signals_step),
+                    Step("dashboard", dashboard_step),
+                ],
                 fencing_token=lease.token,
             )
         finally:
