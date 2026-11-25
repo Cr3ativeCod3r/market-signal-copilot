@@ -15,11 +15,8 @@ from importlinter.cli import lint_imports
 PYPROJECT = Path(__file__).parents[2] / "pyproject.toml"
 
 PROBE_MODULES = {
-    "infra/tables.py": "",
-    "infra/db.py": "",
-    "adapters/http.py": "",
     "repositories/prices.py": "from probe.infra import tables\n",
-    "domain/clean.py": "import math\n",
+    "infra/tables.py": "",
     "features/clean.py": "from probe.repositories import prices\n",  # indirect leak
     "pipelines/features.py": "from probe.infra.tables import price_bars\n",
 }
@@ -38,15 +35,26 @@ def test_contracts_fail_on_a_violation(
     contract: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     package = tmp_path / "probe"
+    config = PYPROJECT.read_text().replace('"copilot', '"probe')
+    contracts = tomllib.loads(config)["tool"]["importlinter"]["contracts"]
+    named = {
+        m
+        for c in contracts
+        for m in c["source_modules"] + c["forbidden_modules"]
+        if m.startswith("probe.")
+    }
+    files = {"probe." + p.removesuffix(".py").replace("/", ".") for p in PROBE_MODULES}
+    for module_name in named - files:  # every package a contract names must exist
+        folder = tmp_path.joinpath(*module_name.split("."))
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "__init__.py").touch()
     for path, source in PROBE_MODULES.items():
         module = package / path
         module.parent.mkdir(parents=True, exist_ok=True)
         (module.parent / "__init__.py").touch()
         module.write_text(source)
     (package / "__init__.py").touch()
-    config = PYPROJECT.read_text().replace('"copilot', '"probe')
     (tmp_path / "pyproject.toml").write_text(config)
-    assert tomllib.loads(config)["tool"]["importlinter"]["root_package"] == "probe"
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.delitem(sys.modules, "probe", raising=False)
 

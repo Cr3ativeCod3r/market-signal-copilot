@@ -102,9 +102,9 @@ include_external_packages = true
 
 [[tool.importlinter.contracts]]
 id = "pure-core"
-name = "Domain and feature logic stay pure: no database, HTTP or adapters"
+name = "Domain, feature and model logic stay pure: no database, HTTP or adapters"
 type = "forbidden"
-source_modules = ["copilot.domain", "copilot.features"]
+source_modules = ["copilot.domain", "copilot.features", "copilot.signals"]
 forbidden_modules = [
     "copilot.infra",
     "copilot.adapters",
