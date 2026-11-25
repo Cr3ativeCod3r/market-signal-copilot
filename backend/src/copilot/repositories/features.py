@@ -12,12 +12,13 @@ from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Any
 
+import pandas as pd
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from copilot.features.build import FEATURE_SET_VERSION, PIPELINE_VERSION, FeatureRow
-from copilot.infra.tables import features
+from copilot.infra.tables import features, instruments
 
 _CHUNK = 2_000
 
@@ -107,8 +108,16 @@ class FeatureWriter:
         return written
 
 
-def _latest_versions(instrument_ids: Sequence[int], start: date, end: date) -> Any:
-    """Newest version of every row in ``[start, end]`` (a subquery)."""
+def _latest_versions(
+    instrument_ids: Sequence[int] | None,
+    start: date,
+    end: date,
+    knowledge_cutoff: datetime | None = None,
+) -> Any:
+    """Newest version of every row in ``[start, end]`` (a subquery).
+
+    With ``knowledge_cutoff``, only versions computed with what we knew by then.
+    """
     ranked = select(
         features,
         func.row_number()
@@ -118,11 +127,41 @@ def _latest_versions(instrument_ids: Sequence[int], start: date, end: date) -> A
         )
         .label("rank"),
     ).where(
-        features.c.instrument_id.in_(instrument_ids),
         features.c.as_of_date.between(start, end),
         features.c.feature_set_version == FEATURE_SET_VERSION,
     )
+    if instrument_ids is not None:
+        ranked = ranked.where(features.c.instrument_id.in_(instrument_ids))
+    if knowledge_cutoff is not None:
+        ranked = ranked.where(features.c.knowledge_cutoff <= knowledge_cutoff)
     return ranked.subquery()
+
+
+class FeatureReader:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def frame(self, start: date, end: date, knowledge_cutoff: datetime) -> pd.DataFrame:
+        """Wide frame (symbol, as_of_date, incomplete, one column per feature).
+
+        Each row is the newest version computed by ``knowledge_cutoff``.
+        """
+        latest = _latest_versions(None, start, end, knowledge_cutoff)
+        rows = await self._session.execute(
+            select(
+                instruments.c.symbol,
+                latest.c.as_of_date,
+                latest.c.incomplete,
+                latest.c["values"],
+            )
+            .join(instruments, instruments.c.id == latest.c.instrument_id)
+            .where(latest.c.rank == 1)
+        )
+        records = [
+            {"symbol": r.symbol, "as_of_date": r.as_of_date, "incomplete": r.incomplete, **r.values}
+            for r in rows
+        ]
+        return pd.DataFrame.from_records(records)
 
 
 class FeatureStore:

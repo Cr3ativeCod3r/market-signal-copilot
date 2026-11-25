@@ -5,6 +5,7 @@ copilot ingest backfill --from 2005-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT
 copilot macro backfill [--from 1990-01-01] [--series VIXCLS,T10Y2Y]
 copilot features build --from 2015-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
 copilot rebuild --from 2015-01-01 [--to 2025-12-31]   (drop + rebuild derived, no network)
+copilot snapshot export --from 2015-01-01 [--to 2025-12-31]
 """
 
 import argparse
@@ -13,6 +14,7 @@ import hashlib
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import date
+from pathlib import Path
 
 import httpx
 from redis.asyncio import Redis
@@ -37,6 +39,7 @@ from copilot.repositories.instruments import InstrumentRepository
 from copilot.services.ingestion import IngestionService
 from copilot.services.macro import ingest_macro
 from copilot.services.universe import build_universe
+from copilot.snapshots.export import export_snapshot
 from copilot.wiring import build_macro, build_market_data
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -143,6 +146,19 @@ async def _rebuild_command(settings: Settings, start: date, end: date) -> str:
     )
 
 
+async def _snapshot_command(settings: Settings, start: date, end: date) -> str:
+    async with _infra(settings) as (sessions, _):
+        snapshot_id = await export_snapshot(
+            sessions,
+            Path(settings.snapshot_dir),
+            start,
+            end,
+            SystemClock().now(),
+            settings.benchmark_symbol,
+        )
+    return f"snapshot {snapshot_id} in {settings.snapshot_dir}/{snapshot_id}"
+
+
 def _symbols(value: str) -> list[str]:
     return [t.strip().upper() for t in value.split(",") if t.strip()]
 
@@ -177,6 +193,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     rb.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
     rb.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
 
+    snap = sub.add_parser("snapshot").add_subparsers(dest="cmd", required=True)
+    se = snap.add_parser("export", help="freeze features and prices into Parquet")
+    se.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
+    se.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
+
     args = parser.parse_args(argv)
     settings = get_settings()
     configure_logging(settings.log_level, json=False)
@@ -192,6 +213,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     elif args.group == "rebuild":
         end = args.end or SystemClock().now().date()
         print(asyncio.run(_rebuild_command(settings, args.start, end)))
+    elif args.group == "snapshot":
+        end = args.end or SystemClock().now().date()
+        print(asyncio.run(_snapshot_command(settings, args.start, end)))
     elif args.group == "macro":
         series = args.series or settings.macro_series
         print(asyncio.run(_macro_command(settings, args.start, series)))
