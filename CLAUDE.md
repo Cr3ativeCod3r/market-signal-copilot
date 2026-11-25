@@ -91,7 +91,18 @@ Run the checklist in `DDIA_PLAYBOOK.md` section 7. In short: ideas implemented w
 
 ## 11. Commands
 
-To be filled in during M0 (e.g. `make up`, `make test`, `make lint`, `make migrate`, `make rebuild-derived`). Keep this section current. It's how a future session learns to run the project.
+Run from the repo root (Docker must be running for `up` and integration tests):
+
+| Command | What it does |
+|---|---|
+| `make up` / `make down` | start / stop Postgres, Redis and the API (`localhost:8000`) |
+| `make migrate` | apply Alembic migrations inside the API container |
+| `make lint` | ruff + `mypy --strict` |
+| `make fmt` | auto-format |
+| `make test` | all backend tests (integration tests start containers via testcontainers) |
+| `make test-unit` | unit tests only, no Docker needed |
+
+Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / `uv add --dev <pkg>`.
 
 ## 12. Current status
 
@@ -99,7 +110,7 @@ To be filled in during M0 (e.g. `make up`, `make test`, `make lint`, `make migra
 - [x] DDIA playbook (`DDIA_PLAYBOOK.md`)
 - [x] Project skills installed (`.claude/skills/`)
 - [x] Step-by-step implementation plan (`IMPLEMENTATION_PLAN.md`)
-- [ ] M0 Foundation
+- [x] M0 Foundation
 - [ ] M1 Ingestion
 - [ ] M2 News + sentiment
 - [ ] M3 Features + macro

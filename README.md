@@ -12,18 +12,18 @@ An AI-assisted signal and risk engine for US stocks that suggests what to watch,
 
 The core thesis: **raw market data is an immutable, bitemporal system of record. Features, signals and backtests are derived data that can be rebuilt deterministically at any time. Everything that touches the network is treated as unreliable.**
 
-| DDIA idea | Problem in this project | Design decision |
-|---|---|---|
-| Systems of record vs derived data (ch. 1) | Signal logic changes often, while provider APIs have tight rate limits | Append-only `raw` schema. All `derived` data rebuildable with zero network calls |
-| Event time vs processing time (ch. 12) | **Look-ahead bias**: a backtest that "knows" news or price corrections before they were published | Bitemporal model (`event_time` + `known_at`). Every feature is computed point-in-time through one `as_of(t)` function, verified by property-based tests |
-| Retry storms, circuit breakers, token buckets (ch. 2) | Free data APIs allow as little as 25–1000 requests per day | Per-provider token bucket in Redis, backoff with jitter, circuit breaker, provider fallback chain |
-| Network calls are not function calls (ch. 5, 9) | Timeouts with unknown outcomes, partial failures | Explicit timeouts, typed transient/permanent errors, retries for idempotent calls only |
-| Percentiles and tail latency amplification (ch. 2) | One slow upstream call slows the whole user request | No external API on a user request path. SLOs defined at p95/p99 |
-| End-to-end idempotency (ch. 13) | Double clicks and retries starting duplicate backtests | `Idempotency-Key` generated in React, enforced by a `UNIQUE` constraint in Postgres |
-| Leases and fencing tokens (ch. 9) | A paused "zombie" worker overwriting newer results | Redis lease + monotonically increasing fencing token checked by the database |
-| Batch: immutable inputs, deterministic outputs (ch. 11) | Backtests that can't be reproduced | Backtest = pure function of (data snapshot, config, code version, seed) |
-| Encoding and evolution (ch. 5) | Data outlives code. Provider formats change | Raw payloads stored with a parser version, additive-only `/v1` API, expand/contract migrations, OpenAPI contract check in CI |
-| Timeliness vs integrity (ch. 13) | Free data is late or wrong sometimes | Integrity enforced by DB constraints and quarantine. Staleness shown explicitly in the UI. Nightly reconciliation audit |
+| DDIA idea | Problem in this project | Design decision | ADR |
+|---|---|---|---|
+| Systems of record vs derived data (ch. 1) | Signal logic changes often, while provider APIs have tight rate limits | Append-only `raw` schema. All `derived` data rebuildable with zero network calls | [001](docs/adr/001-system-of-record-vs-derived-data.md) |
+| Event time vs processing time (ch. 12) | **Look-ahead bias**: a backtest that "knows" news or price corrections before they were published | Bitemporal model (`event_time` + `known_at`). Every feature is computed point-in-time through one `as_of(t)` function, verified by property-based tests |  |
+| Retry storms, circuit breakers, token buckets (ch. 2) | Free data APIs allow as little as 25–1000 requests per day | Per-provider token bucket in Redis, backoff with jitter, circuit breaker, provider fallback chain |  |
+| Network calls are not function calls (ch. 5, 9) | Timeouts with unknown outcomes, partial failures | Explicit timeouts, typed transient/permanent errors, retries for idempotent calls only |  |
+| Percentiles and tail latency amplification (ch. 2) | One slow upstream call slows the whole user request | No external API on a user request path. SLOs defined at p95/p99 | [003](docs/adr/003-nonfunctional-requirements.md) |
+| End-to-end idempotency (ch. 13) | Double clicks and retries starting duplicate backtests | `Idempotency-Key` generated in React, enforced by a `UNIQUE` constraint in Postgres |  |
+| Leases and fencing tokens (ch. 9) | A paused "zombie" worker overwriting newer results | Redis lease + monotonically increasing fencing token checked by the database |  |
+| Batch: immutable inputs, deterministic outputs (ch. 11) | Backtests that can't be reproduced | Backtest = pure function of (data snapshot, config, code version, seed) |  |
+| Encoding and evolution (ch. 5) | Data outlives code. Provider formats change | Raw payloads stored with a parser version, additive-only `/v1` API, expand/contract migrations, OpenAPI contract check in CI | [010](docs/adr/010-schema-evolution.md) |
+| Timeliness vs integrity (ch. 13) | Free data is late or wrong sometimes | Integrity enforced by DB constraints and quarantine. Staleness shown explicitly in the UI. Nightly reconciliation audit |  |
 
 Ten more ideas, the evidence required for each, and the milestone where it lands are in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
 
@@ -54,7 +54,7 @@ Ten more ideas, the evidence required for each, and the milestone where it lands
                                              → Parquet snapshots + DuckDB
 ```
 
-A single node on purpose. About 520 tickers (S&P 500 + SPY + sector ETFs) × 20 years of daily bars is roughly 2.6M rows, which one PostgreSQL instance handles comfortably. The bottleneck is external API rate limits, not the database.
+A single node on purpose ([ADR-002](docs/adr/002-single-node-modular-monolith.md)). About 520 tickers (S&P 500 + SPY + sector ETFs) × 20 years of daily bars is roughly 2.6M rows, which one PostgreSQL instance handles comfortably. The bottleneck is external API rate limits, not the database.
 
 ## Data sources
 
