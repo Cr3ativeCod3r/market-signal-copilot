@@ -78,7 +78,7 @@ packages = ["copilot"]
 
 [[tool.mypy.overrides]]
 # third-party libraries without type information
-module = ["exchange_calendars.*", "yfinance.*", "transformers.*", "torch.*", "onnxruntime.*"]
+module = ["exchange_calendars.*", "yfinance.*", "transformers.*", "torch.*", "onnxruntime.*", "sklearn.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
