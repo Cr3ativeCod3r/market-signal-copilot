@@ -5,12 +5,15 @@ copilot ingest backfill --from 2005-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT
 copilot macro backfill [--from 1990-01-01] [--series VIXCLS,T10Y2Y]
 copilot features build --from 2015-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
 copilot rebuild --from 2015-01-01 [--to 2025-12-31]   (drop + rebuild derived, no network)
-copilot snapshot export --from 2015-01-01 [--to 2025-12-31]
+copilot snapshot export --from 2015-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
+copilot backtest run --snapshot <id> [--strategy lgbm|baseline] [--seed 0]
+copilot signals generate [--day 2025-03-28]
 """
 
 import argparse
 import asyncio
 import hashlib
+import json
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import date
@@ -26,6 +29,7 @@ from copilot.adapters.sp500_sources import (
     parse_membership_history,
     parse_wikipedia_constituents,
 )
+from copilot.backtest.run import BacktestConfig
 from copilot.domain.calendar import NyseCalendar
 from copilot.infra.clock import SystemClock
 from copilot.infra.db import create_engine, create_session_factory
@@ -35,7 +39,9 @@ from copilot.jobs.fencing import LeaseManager
 from copilot.jobs.runner import RunOutcome
 from copilot.pipelines.features import FeatureInputs, build_features
 from copilot.pipelines.rebuild import rebuild_derived
+from copilot.pipelines.signals import SignalConfig, generate_signals
 from copilot.repositories.instruments import InstrumentRepository
+from copilot.services.backtests import run_or_get
 from copilot.services.ingestion import IngestionService
 from copilot.services.macro import ingest_macro
 from copilot.services.universe import build_universe
@@ -146,7 +152,7 @@ async def _rebuild_command(settings: Settings, start: date, end: date) -> str:
     )
 
 
-async def _snapshot_command(settings: Settings, start: date, end: date) -> str:
+async def _snapshot_command(settings: Settings, start: date, end: date, tickers: list[str]) -> str:
     async with _infra(settings) as (sessions, _):
         snapshot_id = await export_snapshot(
             sessions,
@@ -155,8 +161,28 @@ async def _snapshot_command(settings: Settings, start: date, end: date) -> str:
             end,
             SystemClock().now(),
             settings.benchmark_symbol,
+            tickers or None,
         )
     return f"snapshot {snapshot_id} in {settings.snapshot_dir}/{snapshot_id}"
+
+
+async def _backtest_command(settings: Settings, snapshot_id: str, strategy: str, seed: int) -> str:
+    config = BacktestConfig(strategy="baseline" if strategy == "baseline" else "lgbm")
+    async with _infra(settings) as (sessions, _):
+        outcome = await run_or_get(sessions, Path(settings.snapshot_dir), snapshot_id, config, seed)
+    source = "cached" if outcome.cached else "computed"
+    metrics = json.dumps(outcome.run.metrics, indent=2, sort_keys=True)
+    return f"backtest run {outcome.run.id} ({source}, key {outcome.run.cache_key[:12]})\n{metrics}"
+
+
+async def _signals_command(settings: Settings, day: date | None) -> str:
+    clock = SystemClock()
+    day = day or NyseCalendar().last_closed_session(clock.now())
+    async with _infra(settings) as (sessions, _):
+        report = await generate_signals(
+            sessions, day, clock.now(), SignalConfig(benchmark=settings.benchmark_symbol)
+        )
+    return f"signals {report}"
 
 
 def _symbols(value: str) -> list[str]:
@@ -197,6 +223,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     se = snap.add_parser("export", help="freeze features and prices into Parquet")
     se.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
     se.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
+    se.add_argument("--tickers", type=_symbols, default=[])
+
+    bt = sub.add_parser("backtest").add_subparsers(dest="cmd", required=True)
+    br = bt.add_parser("run", help="walk-forward backtest on a snapshot (cached by inputs)")
+    br.add_argument("--snapshot", required=True)
+    br.add_argument("--strategy", choices=["lgbm", "baseline"], default="lgbm")
+    br.add_argument("--seed", type=int, default=0)
+
+    sig = sub.add_parser("signals").add_subparsers(dest="cmd", required=True)
+    sg = sig.add_parser("generate", help="score one session from the feature store")
+    sg.add_argument("--day", type=date.fromisoformat, default=None)
 
     args = parser.parse_args(argv)
     settings = get_settings()
@@ -215,7 +252,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(asyncio.run(_rebuild_command(settings, args.start, end)))
     elif args.group == "snapshot":
         end = args.end or SystemClock().now().date()
-        print(asyncio.run(_snapshot_command(settings, args.start, end)))
+        print(asyncio.run(_snapshot_command(settings, args.start, end, args.tickers)))
+    elif args.group == "backtest":
+        print(asyncio.run(_backtest_command(settings, args.snapshot, args.strategy, args.seed)))
+    elif args.group == "signals":
+        print(asyncio.run(_signals_command(settings, args.day)))
     elif args.group == "macro":
         series = args.series or settings.macro_series
         print(asyncio.run(_macro_command(settings, args.start, series)))

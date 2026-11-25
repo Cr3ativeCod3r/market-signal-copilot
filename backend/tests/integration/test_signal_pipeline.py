@@ -1,0 +1,94 @@
+from datetime import UTC, date, datetime
+
+from redis.asyncio import Redis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from copilot.domain.calendar import NyseCalendar
+from copilot.infra.clock import FixedClock
+from copilot.infra.db import create_session_factory
+from copilot.infra.tables import features, signals
+from copilot.jobs.fencing import LeaseManager
+from copilot.jobs.runner import RunOutcome
+from copilot.pipelines.features import FeatureInputs, build_features
+from copilot.pipelines.signals import SignalConfig, generate_signals
+from copilot.services.derived import DailyDerived
+from tests.integration.seed import MODEL, reset_macro, seed_bars, seed_instruments
+
+CAL = NyseCalendar()
+SEEDED = datetime(2025, 4, 1, tzinfo=UTC)
+K = datetime(2025, 4, 2, tzinfo=UTC)
+DAY = date(2025, 3, 28)
+SYMBOLS = ["SGA", "SGB", "SGC", "SGD", "SGE", "SGF"]
+CONFIG = SignalConfig(benchmark="SGBENCH", min_train_sessions=250)
+
+
+async def test_daily_signals_with_lineage(engine: AsyncEngine) -> None:
+    await reset_macro(engine)
+    ids = await seed_instruments(engine, [*SYMBOLS, "SGBENCH"])
+    await seed_bars(engine, ids, date(2022, 1, 3), date(2025, 3, 31), SEEDED)
+    sessions = create_session_factory(engine)
+    inputs = FeatureInputs(["VIXCLS"], MODEL)
+    await build_features(sessions, CAL, inputs, SYMBOLS, date(2023, 6, 1), DAY, K)
+
+    report = await generate_signals(sessions, DAY, K, CONFIG)
+    rerun = await generate_signals(sessions, DAY, K, CONFIG)
+
+    assert report.baseline >= len(SYMBOLS)
+    assert report.model >= len(SYMBOLS)
+    assert rerun.written == 0  # same features, nothing to refresh
+    async with engine.connect() as conn:
+        rows = (
+            await conn.execute(
+                select(signals, features.c.input_snapshot_id.label("feature_input"))
+                .join(
+                    features,
+                    (features.c.instrument_id == signals.c.instrument_id)
+                    & (features.c.as_of_date == signals.c.as_of_date)
+                    & (features.c.version == signals.c.feature_version),
+                )
+                .where(signals.c.instrument_id.in_([ids[s] for s in SYMBOLS]))
+            )
+        ).all()
+    assert {r.model_version for r in rows} == {"baseline@1", "lgbm@1"}
+    assert len(rows) == 2 * len(SYMBOLS)
+    for row in rows:
+        assert row.input_snapshot_id == row.feature_input  # traceable to its feature row
+        assert (row.pipeline_version, row.knowledge_cutoff) == ("signals@1", K)
+        if row.model_version == "lgbm@1":
+            assert 0 <= row.prob <= 1
+        else:
+            assert row.prob is None
+
+
+async def test_too_little_history_falls_back_to_the_baseline(engine: AsyncEngine) -> None:
+    ids = await seed_instruments(engine, ["SGX", "SGY", "SGBENCH2"])
+    await seed_bars(engine, ids, date(2024, 1, 2), date(2025, 3, 31), SEEDED)
+    sessions = create_session_factory(engine)
+    await build_features(
+        sessions, CAL, FeatureInputs(["VIXCLS"], MODEL), ["SGX", "SGY"], DAY, DAY, K
+    )
+
+    report = await generate_signals(
+        sessions, DAY, K, SignalConfig(benchmark="SGBENCH2", min_train_sessions=10_000)
+    )
+
+    assert report.model == 0
+    assert report.baseline >= 2
+
+
+async def test_daily_job_runs_once_per_session(engine: AsyncEngine, redis: Redis) -> None:
+    sessions = create_session_factory(engine)
+    job = DailyDerived(
+        sessions,
+        LeaseManager(redis, sessions),
+        CAL,
+        FixedClock(datetime(2025, 3, 28, 23, tzinfo=UTC)),
+        FeatureInputs(["VIXCLS"], MODEL),
+        CONFIG,
+    )
+
+    first = await job.run(SYMBOLS)
+    second = await job.run(SYMBOLS)
+
+    assert (first, second) == (RunOutcome.SUCCEEDED, RunOutcome.SKIPPED)

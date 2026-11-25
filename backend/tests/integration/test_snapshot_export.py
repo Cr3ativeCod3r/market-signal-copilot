@@ -39,6 +39,11 @@ async def test_export_is_deterministic_and_includes_the_benchmark(
     assert bench["bar_date"].max() == date(2025, 3, 31)  # prices run past the range for labels
     assert snapshot.manifest["knowledge_cutoff"] == K.isoformat()
 
+    only_a = await export_snapshot(
+        sessions, tmp_path, *RANGE, K, benchmark="SNBENCH", symbols=["SNA"]
+    )
+    assert set(load_snapshot(tmp_path, only_a).features["symbol"]) == {"SNA"}
+
 
 async def test_features_computed_after_the_cutoff_are_excluded(
     engine: AsyncEngine, tmp_path: Path

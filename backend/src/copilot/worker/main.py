@@ -1,4 +1,4 @@
-"""ARQ worker: scheduled ingestion.
+"""ARQ worker: scheduled ingestion, then features and signals.
 
 The cron fires every 30 minutes. Whether there is work is decided by the
 NYSE calendar (last closed session), not by the cron expression, so
@@ -19,7 +19,10 @@ from copilot.infra.db import create_engine, create_session_factory
 from copilot.infra.logging import configure_logging
 from copilot.infra.settings import get_settings
 from copilot.jobs.fencing import LeaseManager
+from copilot.pipelines.features import FeatureInputs
+from copilot.pipelines.signals import SignalConfig
 from copilot.repositories.instruments import InstrumentRepository
+from copilot.services.derived import DailyDerived
 from copilot.services.ingestion import IngestionService
 from copilot.wiring import build_market_data
 
@@ -35,6 +38,14 @@ async def startup(ctx: dict[str, Any]) -> None:
         engine=engine,
         redis_client=redis,
         sessions=sessions,
+        derived=DailyDerived(
+            sessions,
+            LeaseManager(redis, sessions),
+            NyseCalendar(),
+            clock,
+            FeatureInputs(settings.macro_series, settings.sentiment_model_version),
+            SignalConfig(benchmark=settings.benchmark_symbol),
+        ),
         ingestion=IngestionService(
             sessions,
             build_market_data(settings, redis, clock),
@@ -59,9 +70,20 @@ async def ingest_latest_session(ctx: dict[str, Any]) -> str:
     return f"{day}: {outcome}"
 
 
+async def build_latest_derived(ctx: dict[str, Any]) -> str:
+    """Features and signals for the latest closed session (skipped once it succeeded)."""
+    async with ctx["sessions"]() as s:
+        universe = await InstrumentRepository(s).all()
+    outcome = await ctx["derived"].run([i.symbol for i in universe])
+    return f"derived: {outcome}"
+
+
 class WorkerSettings:
-    functions: ClassVar = [ingest_latest_session]
-    cron_jobs: ClassVar = [cron(ingest_latest_session, minute={0, 30}, run_at_startup=True)]
+    functions: ClassVar = [ingest_latest_session, build_latest_derived]
+    cron_jobs: ClassVar = [
+        cron(ingest_latest_session, minute={0, 30}, run_at_startup=True),
+        cron(build_latest_derived, minute={15, 45}),
+    ]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(str(get_settings().redis_url))

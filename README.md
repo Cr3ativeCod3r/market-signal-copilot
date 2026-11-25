@@ -6,7 +6,7 @@ An AI-assisted signal and risk engine for US stocks that suggests what to watch,
 > Every major design decision in this project traces back to a specific chapter of the book. Each one is recorded in an Architecture Decision Record together with the alternatives considered and the evidence (test, metric or script) that it works. The full mapping lives in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
 
 > [!NOTE]
-> **Status: in development (M0–M3 of M8 done).** The data foundation is built and tested: resilient ingestion of prices, news, SEC 8-K events and FRED macro vintages into a bitemporal store, FinBERT sentiment, and a point-in-time feature store with Parquet snapshots. Signals, risk, the API and the UI below are still planned (see [Roadmap](#roadmap)).
+> **Status: in development (M0–M4 of M8 done).** Built and tested: resilient ingestion of prices, news, SEC 8-K events and FRED macro vintages into a bitemporal store, FinBERT sentiment, a point-in-time feature store, daily signals (rule-based baseline and calibrated LightGBM) and reproducible walk-forward backtests. Risk sizing, the API and the UI are still planned (see [Roadmap](#roadmap)).
 
 ## How DDIA shapes the design
 
@@ -22,7 +22,8 @@ The core thesis: **raw market data is an immutable, bitemporal system of record.
 | Percentiles and tail latency amplification (ch. 2) | One slow upstream call slows the whole user request | No external API on a user request path. SLOs defined at p95/p99 | [003](docs/adr/003-nonfunctional-requirements.md) |
 | End-to-end idempotency (ch. 13) | Double clicks and retries starting duplicate backtests | `Idempotency-Key` generated in React, enforced by a `UNIQUE` constraint in Postgres | [008](docs/adr/008-idempotent-writes.md) |
 | Leases and fencing tokens (ch. 9) | A paused "zombie" worker overwriting newer results | Redis lease + monotonically increasing fencing token checked by the database | [011](docs/adr/011-leases-and-fencing.md) |
-| Batch: immutable inputs, deterministic outputs (ch. 11) | Backtests that can't be reproduced | Backtest = pure function of (data snapshot, config, code version, seed) |  |
+| Batch: immutable inputs, deterministic outputs (ch. 11) | Backtests that can't be reproduced | Backtest = pure function of a content-addressed Parquet snapshot, config, code version and seed. Results cached by that key, never overwritten | [009](docs/adr/009-deterministic-batch.md) |
+| Materialized views (ch. 12) | The signals screen needs one fast read, not five joins | `derived.signal_dashboard`, refreshed `CONCURRENTLY` after each signal run | — |
 | Encoding and evolution (ch. 5) | Data outlives code. Provider formats change | Raw payloads stored with a parser version, additive-only `/v1` API, expand/contract migrations, OpenAPI contract check in CI | [010](docs/adr/010-schema-evolution.md) |
 | Timeliness vs integrity (ch. 13) | Free data is late or wrong sometimes | Integrity enforced by DB constraints and quarantine. Staleness shown explicitly in the UI. Nightly reconciliation audit | [016](docs/adr/016-integrity-and-quarantine.md) |
 
@@ -30,9 +31,15 @@ Ten more ideas, the evidence required for each, and the milestone where it lands
 
 ## Planned capabilities
 
+Implemented so far:
+
+- **Daily signals** per stock: a momentum + sentiment baseline and a calibrated LightGBM probability of beating SPY over 5 sessions, each traceable to the exact feature row it came from.
+- **Walk-forward backtests** with transaction costs, always next to buy-and-hold SPY. [Measured results](docs/results/backtest.md): on 50 large caps (2015–2025, after costs) LightGBM returned 9.6% a year, the baseline 12.1%, SPY 13.4%. Neither beats the benchmark, and the report says so.
+
+Still planned:
+
 - **Daily signal ranking** for a watchlist of US-listed stocks (S&P 500 universe), combining technical features, FinBERT news sentiment and the US macro regime (FRED).
 - **Position sizing and risk** per signal: volatility targeting, capped fractional Kelly, ATR-based stop, VaR/CVaR.
-- **Walk-forward backtests** with transaction costs, always reported next to a buy-and-hold SPY benchmark.
 - **LLM explanations** (Claude, tool use) that only describe numbers produced by deterministic tools, with an automated grounding check.
 - **Data quality dashboard**: freshness, quarantined records, cross-provider price reconciliation.
 
@@ -56,6 +63,22 @@ Ten more ideas, the evidence required for each, and the milestone where it lands
 ```
 
 A single node on purpose ([ADR-002](docs/adr/002-single-node-modular-monolith.md)). About 520 tickers (S&P 500 + SPY + sector ETFs) × 20 years of daily bars is roughly 2.6M rows, which one PostgreSQL instance handles comfortably. The bottleneck is external API rate limits, not the database.
+
+## Quick start
+
+Requires Docker and [uv](https://docs.astral.sh/uv/). Copy `backend/.env.example` to `backend/.env` and set `COPILOT_CONTACT_USER_AGENT` to a value with your contact details: Wikipedia and SEC EDGAR refuse requests without one. No API key is needed for prices (yfinance is the fallback). News and macro need free Finnhub and FRED keys.
+
+```bash
+make up && make migrate                      # Postgres, Redis, API on :8000
+cd backend
+uv run copilot universe load                 # S&P 500 members, past and present, plus ETFs
+uv run copilot ingest backfill --from 2023-01-01 --tickers AAPL,MSFT,SPY
+uv run copilot features build --from 2024-01-02
+uv run copilot snapshot export --from 2024-01-02 --tickers AAPL,MSFT   # prints the snapshot id
+uv run copilot rebuild --from 2024-01-02     # drop + rebuild derived data offline: "(identical)"
+```
+
+A backtest needs about two years of features before its first out-of-sample session: `uv run copilot backtest run --snapshot <id>`. Tests: `make lint` and `make test` (integration tests start containers).
 
 ## Data sources
 
@@ -96,7 +119,7 @@ Knowing when *not* to use a tool matters as much as knowing the tool.
 - [x] M1 Ingestion: providers, rate limiting, fallback, bitemporal storage
 - [x] M2 News, SEC 8-K events and FinBERT sentiment ([evaluation](docs/ml/finbert-eval.md), [benchmark](docs/perf/finbert.md))
 - [x] M3 Point-in-time features and macro ([feature catalog](docs/features.md))
-- [ ] M4 Signals and walk-forward backtests
+- [x] M4 Signals and walk-forward backtests ([results](docs/results/backtest.md))
 - [ ] M5 Risk and position sizing
 - [ ] M6 LLM explanations
 - [ ] M7 Frontend

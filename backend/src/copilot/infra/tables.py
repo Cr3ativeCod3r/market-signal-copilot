@@ -183,3 +183,35 @@ features = Table(
     Column("computed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     schema="derived",
 )
+
+backtest_runs = Table(
+    "backtest_runs",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("cache_key", Text, nullable=False, unique=True),
+    Column("snapshot_id", Text, nullable=False),
+    Column("config", JSONB, nullable=False),
+    Column("code_version", Text, nullable=False),
+    Column("seed", Integer, nullable=False),
+    Column("metrics", JSONB, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="derived",
+)
+
+signals = Table(
+    "signals",
+    metadata,
+    Column("instrument_id", Integer, ForeignKey("raw.instruments.id"), primary_key=True),
+    Column("as_of_date", Date, primary_key=True),
+    Column("model_version", Text, primary_key=True),
+    Column("direction", Text, nullable=False),
+    Column("score", Float, nullable=False),
+    Column("prob", Float),
+    Column("incomplete", Boolean, nullable=False),
+    Column("feature_version", Integer, nullable=False),
+    Column("input_snapshot_id", Text, nullable=False),
+    Column("pipeline_version", Text, nullable=False),
+    Column("knowledge_cutoff", DateTime(timezone=True), nullable=False),
+    Column("computed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="derived",
+)

@@ -141,24 +141,46 @@ class FeatureReader:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def frame(self, start: date, end: date, knowledge_cutoff: datetime) -> pd.DataFrame:
+    async def frame(
+        self,
+        start: date,
+        end: date,
+        knowledge_cutoff: datetime,
+        *,
+        lineage: bool = False,
+        symbols: Sequence[str] | None = None,
+    ) -> pd.DataFrame:
         """Wide frame (symbol, as_of_date, incomplete, one column per feature).
 
-        Each row is the newest version computed by ``knowledge_cutoff``.
+        Each row is the newest version computed by ``knowledge_cutoff``. With
+        ``lineage``, also instrument_id, version and input_snapshot_id.
+        ``symbols`` limits the frame to those instruments.
         """
         latest = _latest_versions(None, start, end, knowledge_cutoff)
-        rows = await self._session.execute(
+        extra = (
+            [latest.c.instrument_id, latest.c.version, latest.c.input_snapshot_id]
+            if lineage
+            else []
+        )
+        stmt = (
             select(
                 instruments.c.symbol,
                 latest.c.as_of_date,
                 latest.c.incomplete,
                 latest.c["values"],
+                *extra,
             )
             .join(instruments, instruments.c.id == latest.c.instrument_id)
             .where(latest.c.rank == 1)
         )
+        if symbols is not None:
+            stmt = stmt.where(instruments.c.symbol.in_(symbols))
+        rows = await self._session.execute(stmt)
         records = [
-            {"symbol": r.symbol, "as_of_date": r.as_of_date, "incomplete": r.incomplete, **r.values}
+            {
+                **{k: v for k, v in r._mapping.items() if k != "values"},
+                **r.values,
+            }
             for r in rows
         ]
         return pd.DataFrame.from_records(records)
