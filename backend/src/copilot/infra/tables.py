@@ -82,3 +82,19 @@ quarantine = Table(
     Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     schema="raw",
 )
+
+job_runs = Table(
+    "job_runs",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("pipeline", Text, nullable=False),
+    Column("partition_key", Text, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("attempt", Integer, nullable=False, server_default="1"),
+    Column("checkpoint", JSONB, nullable=False),
+    Column("fencing_token", BigInteger),
+    Column("started_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("finished_at", DateTime(timezone=True)),
+    Column("error", Text),
+    schema="ops",
+)
