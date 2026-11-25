@@ -105,7 +105,13 @@ include_external_packages = true
 id = "pure-core"
 name = "Domain, feature and model logic stay pure: no database, HTTP or adapters"
 type = "forbidden"
-source_modules = ["copilot.domain", "copilot.features", "copilot.signals", "copilot.ml"]
+source_modules = [
+    "copilot.domain",
+    "copilot.features",
+    "copilot.signals",
+    "copilot.ml",
+    "copilot.backtest",
+]
 forbidden_modules = [
     "copilot.infra",
     "copilot.adapters",
