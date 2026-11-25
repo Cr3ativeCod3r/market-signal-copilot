@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from copilot import __version__
 from copilot.api import health
 from copilot.api.health import ReadinessCheck
+from copilot.api.problems import install_problem_handlers
 from copilot.infra.logging import RequestIdMiddleware, configure_logging
 from copilot.infra.settings import Settings, get_settings
 
@@ -25,5 +26,6 @@ def create_app(
     app.state.settings = settings
     app.state.readiness_checks = readiness_checks or {}
     app.add_middleware(RequestIdMiddleware)
+    install_problem_handlers(app)
     app.include_router(health.router)
     return app
