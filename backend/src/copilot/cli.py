@@ -4,6 +4,7 @@ copilot universe load
 copilot ingest backfill --from 2005-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
 copilot macro backfill [--from 1990-01-01] [--series VIXCLS,T10Y2Y]
 copilot features build --from 2015-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
+copilot rebuild --from 2015-01-01 [--to 2025-12-31]   (drop + rebuild derived, no network)
 """
 
 import argparse
@@ -31,6 +32,7 @@ from copilot.infra.settings import Settings, get_settings
 from copilot.jobs.fencing import LeaseManager
 from copilot.jobs.runner import RunOutcome
 from copilot.pipelines.features import FeatureInputs, build_features
+from copilot.pipelines.rebuild import rebuild_derived
 from copilot.repositories.instruments import InstrumentRepository
 from copilot.services.ingestion import IngestionService
 from copilot.services.macro import ingest_macro
@@ -121,6 +123,26 @@ async def _features_command(settings: Settings, start: date, end: date, tickers:
     return f"features {start}..{end}: {report}"
 
 
+async def _rebuild_command(settings: Settings, start: date, end: date) -> str:
+    async with _infra(settings) as (sessions, _):
+        async with sessions() as s:
+            tickers = [i.symbol for i in await InstrumentRepository(s).all()]
+        report = await rebuild_derived(
+            sessions,
+            NyseCalendar(),
+            feature_inputs(settings),
+            tickers,
+            start,
+            end,
+            knowledge_cutoff=SystemClock().now(),
+        )
+    verdict = "identical" if report.identical else "CHANGED"
+    return (
+        f"rebuilt {start}..{end}: deleted {report.deleted}, wrote {report.features.inserted} rows; "
+        f"digest {report.digest_before[:12]} -> {report.digest_after[:12]} ({verdict})"
+    )
+
+
 def _symbols(value: str) -> list[str]:
     return [t.strip().upper() for t in value.split(",") if t.strip()]
 
@@ -151,6 +173,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     fb.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
     fb.add_argument("--tickers", type=_symbols, default=[])
 
+    rb = sub.add_parser("rebuild", help="drop and rebuild derived data from raw (no network)")
+    rb.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
+    rb.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
+
     args = parser.parse_args(argv)
     settings = get_settings()
     configure_logging(settings.log_level, json=False)
@@ -163,6 +189,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     elif args.group == "features":
         end = args.end or SystemClock().now().date()
         print(asyncio.run(_features_command(settings, args.start, end, args.tickers)))
+    elif args.group == "rebuild":
+        end = args.end or SystemClock().now().date()
+        print(asyncio.run(_rebuild_command(settings, args.start, end)))
     elif args.group == "macro":
         series = args.series or settings.macro_series
         print(asyncio.run(_macro_command(settings, args.start, series)))

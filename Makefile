@@ -1,4 +1,4 @@
-.PHONY: help up down logs migrate lint fmt test test-unit
+.PHONY: help up down logs migrate lint fmt test test-unit rebuild-derived
 
 help:  ## Show available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -26,3 +26,6 @@ test:  ## All backend tests (integration tests need Docker)
 
 test-unit:  ## Unit tests only
 	cd backend && uv run pytest -m "not integration"
+
+rebuild-derived:  ## Drop and rebuild derived data from raw, offline (FROM=2015-01-01)
+	cd backend && uv run copilot rebuild --from $(or $(FROM),2015-01-01)

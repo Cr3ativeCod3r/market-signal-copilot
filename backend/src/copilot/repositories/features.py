@@ -6,11 +6,13 @@ a recomputation produces different values or completeness for a
 Identical results are not stored again, so reruns are idempotent.
 """
 
+import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -103,3 +105,59 @@ class FeatureWriter:
             )
             written += len(result.all())
         return written
+
+
+def _latest_versions(instrument_ids: Sequence[int], start: date, end: date) -> Any:
+    """Newest version of every row in ``[start, end]`` (a subquery)."""
+    ranked = select(
+        features,
+        func.row_number()
+        .over(
+            partition_by=(features.c.instrument_id, features.c.as_of_date),
+            order_by=features.c.version.desc(),
+        )
+        .label("rank"),
+    ).where(
+        features.c.instrument_id.in_(instrument_ids),
+        features.c.as_of_date.between(start, end),
+        features.c.feature_set_version == FEATURE_SET_VERSION,
+    )
+    return ranked.subquery()
+
+
+class FeatureStore:
+    """Maintenance operations on derived.features (a cache: safe to drop)."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def delete_range(self, instrument_ids: Sequence[int], start: date, end: date) -> int:
+        result = await self._session.execute(
+            delete(features)
+            .where(
+                features.c.instrument_id.in_(instrument_ids),
+                features.c.as_of_date.between(start, end),
+            )
+            .returning(features.c.as_of_date)
+        )
+        return len(result.all())
+
+    async def digest(self, instrument_ids: Sequence[int], start: date, end: date) -> str:
+        """Hash of the current content: newest version per row, lineage excluded.
+
+        Two stores with the same digest serve the same features, whatever
+        their version history or computation time.
+        """
+        latest = _latest_versions(instrument_ids, start, end)
+        rows = await self._session.execute(
+            select(
+                latest.c.instrument_id, latest.c.as_of_date, latest.c["values"], latest.c.missing
+            )
+            .where(latest.c.rank == 1)
+            .order_by(latest.c.instrument_id, latest.c.as_of_date)
+        )
+        digest = hashlib.sha256()
+        for r in rows:
+            record = [r.instrument_id, r.as_of_date.isoformat(), r.values, sorted(r.missing)]
+            digest.update(json.dumps(record, sort_keys=True).encode())
+        return digest.hexdigest()
