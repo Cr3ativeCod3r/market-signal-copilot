@@ -111,7 +111,7 @@ Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / 
 - [x] Project skills installed (`.claude/skills/`)
 - [x] Step-by-step implementation plan (`IMPLEMENTATION_PLAN.md`)
 - [x] M0 Foundation
-- [ ] M1 Ingestion
+- [x] M1 Ingestion (optional step 1.21 skipped: needs the full dataset)
 - [ ] M2 News + sentiment
 - [ ] M3 Features + macro
 - [ ] M4 Signals + backtest
