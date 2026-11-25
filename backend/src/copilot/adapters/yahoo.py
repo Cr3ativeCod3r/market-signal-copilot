@@ -87,5 +87,5 @@ class YahooProvider:
             parser_version=PARSER_VERSION,
             bars=parse_records(symbol, payload),
             payload=payload,
-            request_params={"symbol": ticker, "start": start.isoformat(), "end": end.isoformat()},
+            request_params={"symbol": symbol, "start": start.isoformat(), "end": end.isoformat()},
         )

@@ -63,7 +63,7 @@ class TiingoProvider:
             parser_version=PARSER_VERSION,
             bars=parse_daily(symbol, payload),
             payload=payload,
-            request_params=params,
+            request_params={"symbol": symbol, **params},
         )
 
     async def aclose(self) -> None:

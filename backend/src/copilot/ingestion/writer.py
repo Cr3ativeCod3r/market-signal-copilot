@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from copilot.domain.calendar import NyseCalendar
 from copilot.infra.tables import price_bars, provider_payloads, quarantine
-from copilot.ingestion.validation import validate_bars
+from copilot.ingestion.validation import Rejected, validate_bars
 from copilot.ports.market_data import DailyBar, FetchResult
 
 _VALUE_FIELDS = ("open", "high", "low", "close", "adj_close", "volume")
@@ -84,8 +84,14 @@ class BarWriter:
         }
 
     async def write(
-        self, result: FetchResult, instrument_ids: Mapping[str, int], today: date
+        self,
+        result: FetchResult,
+        instrument_ids: Mapping[str, int],
+        today: date,
+        *,
+        payload_id: int | None = None,
     ) -> WriteReport:
+        """Validate and append ``result``. Pass ``payload_id`` to reuse a stored payload."""
         valid, rejected = validate_bars(result.bars, self._calendar, today)
         by_symbol: dict[str, list[DailyBar]] = {}
         for bar in valid:
@@ -108,7 +114,17 @@ class BarWriter:
         if not to_insert and not rejected:
             return WriteReport(unchanged=unchanged)
 
-        payload_id = (
+        payload_id = payload_id or await self._store_payload(result)
+        await self._insert(result, payload_id, instrument_ids, to_insert, rejected)
+        return WriteReport(
+            inserted=len(to_insert) - revised,
+            revised=revised,
+            unchanged=unchanged,
+            quarantined=len(rejected),
+        )
+
+    async def _store_payload(self, result: FetchResult) -> int:
+        stored: int = (
             await self._session.execute(
                 provider_payloads.insert()
                 .values(
@@ -121,7 +137,16 @@ class BarWriter:
                 .returning(provider_payloads.c.id)
             )
         ).scalar_one()
+        return stored
 
+    async def _insert(
+        self,
+        result: FetchResult,
+        payload_id: int,
+        instrument_ids: Mapping[str, int],
+        to_insert: list[DailyBar],
+        rejected: list[Rejected],
+    ) -> None:
         if to_insert:
             await self._session.execute(
                 price_bars.insert(),
@@ -150,9 +175,3 @@ class BarWriter:
                     for r in rejected
                 ],
             )
-        return WriteReport(
-            inserted=len(to_insert) - revised,
-            revised=revised,
-            unchanged=unchanged,
-            quarantined=len(rejected),
-        )
