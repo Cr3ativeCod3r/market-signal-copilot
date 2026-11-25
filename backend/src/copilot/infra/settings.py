@@ -39,6 +39,17 @@ class Settings(BaseSettings):
     marketaux_api_key: SecretStr | None = None
     fred_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
+    rate_limits: dict[str, list[tuple[int, float]]] = Field(
+        default={
+            "tiingo": [(50, 3600), (1000, 86400)],
+            "yfinance": [(30, 60)],  # self-imposed: Yahoo publishes no limit
+            "finnhub": [(55, 60)],
+            "marketaux": [(100, 86400)],
+            "sec_edgar": [(8, 1)],  # SEC allows 10/s; keep headroom
+            "fred": [(100, 60)],
+        },
+        description="Per provider: list of (capacity, window_seconds) token buckets.",
+    )
     sec_user_agent: str = Field(
         default="market-signal-copilot (set COPILOT_SEC_USER_AGENT)",
         description="SEC EDGAR requires a User-Agent with contact details.",
