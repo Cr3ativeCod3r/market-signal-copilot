@@ -6,8 +6,8 @@ open       after ``failure_threshold`` failures: calls fail immediately
 half-open  after the cooldown, exactly one probe call is let through.
            Success closes the circuit; failure reopens it.
 
-Only transient errors count: a 404 for a bad symbol says nothing about the
-provider's health.
+Only timeouts and unavailability count. A 404 for a bad symbol or a rate
+limit (ours or theirs) says nothing about the provider's health.
 """
 
 from collections.abc import Awaitable, Callable
@@ -17,7 +17,7 @@ from enum import StrEnum
 from redis.asyncio import Redis
 
 from copilot.ports.clock import Clock
-from copilot.ports.errors import ProviderError, ProviderUnavailable
+from copilot.ports.errors import ProviderError, ProviderTimeout, ProviderUnavailable
 
 
 class CircuitState(StrEnum):
@@ -91,11 +91,10 @@ class CircuitBreaker:
         await self._allow()
         try:
             result = await fn()
-        except ProviderError as exc:
-            if exc.transient:
-                await self._record_failure()
-            else:
-                await self._record_success()  # provider answered: it's healthy
+        except (ProviderTimeout, ProviderUnavailable):
+            await self._record_failure()
             raise
+        except ProviderError:
+            raise  # answered, just not with data: neither healthy nor unhealthy
         await self._record_success()
         return result
