@@ -7,6 +7,7 @@ copilot features build --from 2015-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
 copilot rebuild --from 2015-01-01 [--to 2025-12-31]   (drop + rebuild derived, no network)
 copilot snapshot export --from 2015-01-01 [--to 2025-12-31]
 copilot backtest run --snapshot <id> [--strategy lgbm|baseline] [--seed 0]
+copilot signals generate [--day 2025-03-28]
 """
 
 import argparse
@@ -38,6 +39,7 @@ from copilot.jobs.fencing import LeaseManager
 from copilot.jobs.runner import RunOutcome
 from copilot.pipelines.features import FeatureInputs, build_features
 from copilot.pipelines.rebuild import rebuild_derived
+from copilot.pipelines.signals import SignalConfig, generate_signals
 from copilot.repositories.instruments import InstrumentRepository
 from copilot.services.backtests import run_or_get
 from copilot.services.ingestion import IngestionService
@@ -172,6 +174,16 @@ async def _backtest_command(settings: Settings, snapshot_id: str, strategy: str,
     return f"backtest run {outcome.run.id} ({source}, key {outcome.run.cache_key[:12]})\n{metrics}"
 
 
+async def _signals_command(settings: Settings, day: date | None) -> str:
+    clock = SystemClock()
+    day = day or NyseCalendar().last_closed_session(clock.now())
+    async with _infra(settings) as (sessions, _):
+        report = await generate_signals(
+            sessions, day, clock.now(), SignalConfig(benchmark=settings.benchmark_symbol)
+        )
+    return f"signals {report}"
+
+
 def _symbols(value: str) -> list[str]:
     return [t.strip().upper() for t in value.split(",") if t.strip()]
 
@@ -217,6 +229,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     br.add_argument("--strategy", choices=["lgbm", "baseline"], default="lgbm")
     br.add_argument("--seed", type=int, default=0)
 
+    sig = sub.add_parser("signals").add_subparsers(dest="cmd", required=True)
+    sg = sig.add_parser("generate", help="score one session from the feature store")
+    sg.add_argument("--day", type=date.fromisoformat, default=None)
+
     args = parser.parse_args(argv)
     settings = get_settings()
     configure_logging(settings.log_level, json=False)
@@ -237,6 +253,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(asyncio.run(_snapshot_command(settings, args.start, end)))
     elif args.group == "backtest":
         print(asyncio.run(_backtest_command(settings, args.snapshot, args.strategy, args.seed)))
+    elif args.group == "signals":
+        print(asyncio.run(_signals_command(settings, args.day)))
     elif args.group == "macro":
         series = args.series or settings.macro_series
         print(asyncio.run(_macro_command(settings, args.start, series)))
