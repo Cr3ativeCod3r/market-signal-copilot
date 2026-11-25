@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "AI-assisted signal and risk engine for US stocks."
 requires-python = ">=3.12"
 dependencies = [
+    "exchange-calendars>=4.13.3",
     "fastapi>=0.165.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
@@ -21,6 +22,7 @@ packages = ["src/copilot"]
 dev = [
     "httpx>=0.28.1",
     "mypy>=2.4.1",
+    "pandas-stubs>=3.1.0.261029",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
@@ -41,12 +43,21 @@ python_version = "3.12"
 mypy_path = "src"
 packages = ["copilot"]
 
+[[tool.mypy.overrides]]
+# third-party libraries without type information
+module = ["exchange_calendars.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 addopts = "-ra --strict-markers"
+filterwarnings = [
+    # pandas 3.1 deprecation raised inside exchange_calendars, not our code
+    "ignore:.*returning an ndarray that drops timezone.*",
+]
 markers = [
     "integration: needs Docker (testcontainers)",
 ]
