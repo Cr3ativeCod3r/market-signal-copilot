@@ -15,6 +15,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1.9",
     "structlog>=26.1.0",
     "uvicorn[standard]>=0.54.0",
+    "yfinance>=1.8.0",
 ]
 
 [build-system]
@@ -55,7 +56,7 @@ packages = ["copilot"]
 
 [[tool.mypy.overrides]]
 # third-party libraries without type information
-module = ["exchange_calendars.*"]
+module = ["exchange_calendars.*", "yfinance.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
