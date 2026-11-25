@@ -1,0 +1,110 @@
+# market-signal-copilot
+
+An AI-assisted signal and risk engine for US stocks that suggests what to watch, when, how much, and at what risk.
+
+> **Built on the ideas of [*Designing Data-Intensive Applications*](https://dataintensive.net/) (2nd ed., Kleppmann & Riccomini).**
+> Every major design decision in this project traces back to a specific chapter of the book. Each one is recorded in an Architecture Decision Record together with the alternatives considered and the evidence (test, metric or script) that it works. The full mapping lives in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
+
+> [!NOTE]
+> **Status: design phase.** Research, architecture and the build plan are done. Implementation starts with milestone M0 (see [Roadmap](#roadmap)). Capabilities below are planned, not shipped, and this README is updated as each milestone lands.
+
+## How DDIA shapes the design
+
+The core thesis: **raw market data is an immutable, bitemporal system of record. Features, signals and backtests are derived data that can be rebuilt deterministically at any time. Everything that touches the network is treated as unreliable.**
+
+| DDIA idea | Problem in this project | Design decision |
+|---|---|---|
+| Systems of record vs derived data (ch. 1) | Signal logic changes often, while provider APIs have tight rate limits | Append-only `raw` schema. All `derived` data rebuildable with zero network calls |
+| Event time vs processing time (ch. 12) | **Look-ahead bias**: a backtest that "knows" news or price corrections before they were published | Bitemporal model (`event_time` + `known_at`). Every feature is computed point-in-time through one `as_of(t)` function, verified by property-based tests |
+| Retry storms, circuit breakers, token buckets (ch. 2) | Free data APIs allow as little as 25–1000 requests per day | Per-provider token bucket in Redis, backoff with jitter, circuit breaker, provider fallback chain |
+| Network calls are not function calls (ch. 5, 9) | Timeouts with unknown outcomes, partial failures | Explicit timeouts, typed transient/permanent errors, retries for idempotent calls only |
+| Percentiles and tail latency amplification (ch. 2) | One slow upstream call slows the whole user request | No external API on a user request path. SLOs defined at p95/p99 |
+| End-to-end idempotency (ch. 13) | Double clicks and retries starting duplicate backtests | `Idempotency-Key` generated in React, enforced by a `UNIQUE` constraint in Postgres |
+| Leases and fencing tokens (ch. 9) | A paused "zombie" worker overwriting newer results | Redis lease + monotonically increasing fencing token checked by the database |
+| Batch: immutable inputs, deterministic outputs (ch. 11) | Backtests that can't be reproduced | Backtest = pure function of (data snapshot, config, code version, seed) |
+| Encoding and evolution (ch. 5) | Data outlives code. Provider formats change | Raw payloads stored with a parser version, additive-only `/v1` API, expand/contract migrations, OpenAPI contract check in CI |
+| Timeliness vs integrity (ch. 13) | Free data is late or wrong sometimes | Integrity enforced by DB constraints and quarantine. Staleness shown explicitly in the UI. Nightly reconciliation audit |
+
+Ten more ideas, the evidence required for each, and the milestone where it lands are in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
+
+## Planned capabilities
+
+- **Daily signal ranking** for a watchlist of US-listed stocks (S&P 500 universe), combining technical features, FinBERT news sentiment and the US macro regime (FRED).
+- **Position sizing and risk** per signal: volatility targeting, capped fractional Kelly, ATR-based stop, VaR/CVaR.
+- **Walk-forward backtests** with transaction costs, always reported next to a buy-and-hold SPY benchmark.
+- **LLM explanations** (Claude, tool use) that only describe numbers produced by deterministic tools, with an automated grounding check.
+- **Data quality dashboard**: freshness, quarantined records, cross-provider price reconciliation.
+
+## Architecture
+
+```
+  React + TypeScript (Vite, TanStack Query)
+        │  REST /v1 + SSE   (types generated from OpenAPI)
+        ▼
+  FastAPI modular monolith
+    api/ → services/ → domain/ (pure, no I/O)
+              │
+        ports (Protocol) ── adapters: Tiingo · yfinance · Finnhub · SEC EDGAR · FRED · Claude
+        │                   │
+        ▼                   ▼
+  PostgreSQL            Redis                Worker (ARQ)
+  raw.*     (append-only, bitemporal)        scheduled ingestion
+  derived.* (rebuildable, with lineage)      feature + signal pipelines
+  ops.*     (jobs, fencing, outbox)          FinBERT scoring, backtests
+                                             → Parquet snapshots + DuckDB
+```
+
+A single node on purpose. About 520 tickers (S&P 500 + SPY + sector ETFs) × 20 years of daily bars is roughly 2.6M rows, which one PostgreSQL instance handles comfortably. The bottleneck is external API rate limits, not the database.
+
+## Data sources
+
+US market only, by design: a niche the free data ecosystem covers well (official SEC filings, Federal Reserve macro data, deep daily price history). All free tiers. Limits and the reasoning behind each choice are in [`RESEARCH.md`](RESEARCH.md).
+
+| Need | Primary | Fallback |
+|---|---|---|
+| Daily prices (NYSE, Nasdaq) | Tiingo | yfinance |
+| News | Finnhub | Marketaux |
+| Fundamentals and 8-K events | SEC EDGAR | Financial Modeling Prep |
+| Macro (rates, CPI, VIX, yield curve) | FRED | — |
+
+## Tech stack
+
+- **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, PostgreSQL, Redis, ARQ, httpx, tenacity
+- **Analytics and ML:** pandas, NumPy, SciPy, scikit-learn, LightGBM, pandera, DuckDB, PyArrow, exchange_calendars
+- **AI:** FinBERT (ONNX Runtime), Anthropic Claude API (tool use, structured output)
+- **Frontend:** React, TypeScript (strict), Vite, TanStack Query, lightweight-charts
+- **Quality:** pytest, hypothesis, testcontainers, respx, Playwright, Vitest, ruff, mypy `--strict`
+- **Ops:** Docker Compose, GitHub Actions, structlog, OpenTelemetry, Prometheus
+
+## What this project deliberately does not do
+
+Knowing when *not* to use a tool matters as much as knowing the tool.
+
+| Not used | Why not | When it would be |
+|---|---|---|
+| Microservices | One team, so module boundaries are enough | Multiple teams with independent deploy cycles |
+| Kafka | One producer, one consumer. A transactional outbox is enough | Many consumers, stream replay, CDC into other systems |
+| Replication / sharding | ~2.6M rows fit in memory. Derived data is rebuildable | Tick data, HA requirements |
+| Temporal | Idempotent steps + job checkpoints in Postgres cover the need | >20 pipelines with DAG dependencies |
+
+## Roadmap
+
+- [x] Data provider research and project selection
+- [x] DDIA design playbook
+- [ ] M0 Foundation: project skeleton, CI, Docker Compose, first ADRs
+- [ ] M1 Ingestion: providers, rate limiting, fallback, bitemporal storage
+- [ ] M2 News and FinBERT sentiment
+- [ ] M3 Point-in-time features and macro
+- [ ] M4 Signals and walk-forward backtests
+- [ ] M5 Risk and position sizing
+- [ ] M6 LLM explanations
+- [ ] M7 Frontend
+- [ ] M8 Load tests, measured results, final docs
+
+## Disclaimer
+
+This is an educational and research project. **It is not investment advice.** Backtested results don't guarantee future performance, and free market data can be delayed, incomplete or wrong.
+
+---
+
+Contributor and agent conventions are in [`CLAUDE.md`](CLAUDE.md).

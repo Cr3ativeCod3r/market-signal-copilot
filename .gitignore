@@ -1,0 +1,29 @@
+# Private materials (books, PDFs): never commit
+*.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+
+# Local data
+data/
+*.parquet
+
+# Private project notes (personal, not part of the project)
+notes/
