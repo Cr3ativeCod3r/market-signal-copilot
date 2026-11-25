@@ -6,6 +6,7 @@ migrated database.
 """
 
 from sqlalchemy import (
+    REAL,
     BigInteger,
     Boolean,
     Column,
@@ -135,4 +136,18 @@ corporate_events = Table(
     Column("url", Text, nullable=False),
     Column("known_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     schema="raw",
+)
+
+sentiment_scores = Table(
+    "sentiment_scores",
+    metadata,
+    Column("article_id", BigInteger, ForeignKey("raw.news_articles.id"), primary_key=True),
+    Column("model_version", Text, primary_key=True),
+    Column("label", Text, nullable=False),
+    Column("positive", REAL, nullable=False),
+    Column("negative", REAL, nullable=False),
+    Column("neutral", REAL, nullable=False),
+    Column("score", REAL, nullable=False),
+    Column("computed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="derived",
 )
