@@ -7,8 +7,16 @@ only ever see ports.
 import structlog
 from redis.asyncio import Redis
 
+from copilot.adapters.finnhub import FinnhubNewsProvider
 from copilot.adapters.fred import FredProvider
-from copilot.adapters.resilient import FallbackProvider, ResilientMacroProvider, ResilientProvider
+from copilot.adapters.marketaux import MarketauxNewsProvider
+from copilot.adapters.resilient import (
+    FallbackNewsProvider,
+    FallbackProvider,
+    ResilientMacroProvider,
+    ResilientNewsProvider,
+    ResilientProvider,
+)
 from copilot.adapters.tiingo import TiingoProvider
 from copilot.adapters.yahoo import YahooProvider
 from copilot.infra.circuit_breaker import CircuitBreaker
@@ -17,6 +25,7 @@ from copilot.infra.settings import Settings
 from copilot.ports.clock import Clock
 from copilot.ports.macro import MacroProvider
 from copilot.ports.market_data import MarketDataProvider
+from copilot.ports.news import NewsProvider
 
 log = structlog.get_logger()
 
@@ -52,4 +61,25 @@ def build_macro(settings: Settings, redis: Redis, clock: Clock) -> MacroProvider
     fred = FredProvider(key)
     return ResilientMacroProvider(
         fred, _limiter(redis, settings, fred.name), CircuitBreaker(redis, fred.name, clock)
+    )
+
+
+def build_news(settings: Settings, redis: Redis, clock: Clock) -> NewsProvider:
+    """Finnhub with Marketaux as fallback, each only if its key is configured."""
+    inner: list[NewsProvider] = []
+    if settings.finnhub_api_key:
+        inner.append(FinnhubNewsProvider(settings.finnhub_api_key.get_secret_value()))
+    if settings.marketaux_api_key:
+        inner.append(MarketauxNewsProvider(settings.marketaux_api_key.get_secret_value()))
+    if not inner:
+        raise ValueError(
+            "no news provider: set COPILOT_FINNHUB_API_KEY or COPILOT_MARKETAUX_API_KEY"
+        )
+    return FallbackNewsProvider(
+        [
+            ResilientNewsProvider(
+                p, _limiter(redis, settings, p.name), CircuitBreaker(redis, p.name, clock)
+            )
+            for p in inner
+        ]
     )

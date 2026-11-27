@@ -8,6 +8,8 @@ copilot rebuild --from 2015-01-01 [--to 2025-12-31]   (drop + rebuild derived, n
 copilot snapshot export --from 2015-01-01 [--to 2025-12-31] [--tickers AAPL,MSFT]
 copilot backtest run --snapshot <id> [--strategy lgbm|baseline] [--seed 0]
 copilot signals generate [--day 2025-03-28]
+copilot news backfill --from 2024-11-01 [--to 2025-11-24] [--tickers AAPL,MSFT]
+copilot sentiment score                 (needs the ml extra: torch + transformers)
 """
 
 import argparse
@@ -44,9 +46,10 @@ from copilot.repositories.instruments import InstrumentRepository
 from copilot.services.backtests import run_or_get
 from copilot.services.ingestion import IngestionService
 from copilot.services.macro import ingest_macro
+from copilot.services.news import ingest_news
 from copilot.services.universe import build_universe
 from copilot.snapshots.export import export_snapshot
-from copilot.wiring import build_macro, build_market_data
+from copilot.wiring import build_macro, build_market_data, build_news
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -185,6 +188,27 @@ async def _signals_command(settings: Settings, day: date | None) -> str:
     return f"signals {report}"
 
 
+async def _news_command(settings: Settings, start: date, end: date, tickers: list[str]) -> str:
+    async with _infra(settings) as (sessions, redis):
+        if not tickers:
+            async with sessions() as s:
+                tickers = [i.symbol for i in await InstrumentRepository(s).all() if not i.is_etf]
+        totals = await ingest_news(
+            sessions, build_news(settings, redis, SystemClock()), tickers, start, end
+        )
+    return f"news {start}..{end} for {len(tickers)} symbols: {totals}"
+
+
+async def _sentiment_command(settings: Settings) -> str:
+    from copilot.adapters.finbert import FinbertTransformers  # heavy: torch
+    from copilot.pipelines.sentiment import score_pending_news
+
+    model = FinbertTransformers()
+    async with _infra(settings) as (sessions, _):
+        scored = await score_pending_news(sessions, model)
+    return f"scored {scored} articles with {model.version}"
+
+
 def _symbols(value: str) -> list[str]:
     return [t.strip().upper() for t in value.split(",") if t.strip()]
 
@@ -235,6 +259,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     sg = sig.add_parser("generate", help="score one session from the feature store")
     sg.add_argument("--day", type=date.fromisoformat, default=None)
 
+    news = sub.add_parser("news").add_subparsers(dest="cmd", required=True)
+    nb = news.add_parser("backfill", help="fetch company news (Finnhub, Marketaux fallback)")
+    nb.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
+    nb.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
+    nb.add_argument("--tickers", type=_symbols, default=[])
+
+    senti = sub.add_parser("sentiment").add_subparsers(dest="cmd", required=True)
+    senti.add_parser("score", help="score unscored news with FinBERT")
+
     args = parser.parse_args(argv)
     settings = get_settings()
     configure_logging(settings.log_level, json=False)
@@ -257,6 +290,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(asyncio.run(_backtest_command(settings, args.snapshot, args.strategy, args.seed)))
     elif args.group == "signals":
         print(asyncio.run(_signals_command(settings, args.day)))
+    elif args.group == "news":
+        end = args.end or SystemClock().now().date()
+        print(asyncio.run(_news_command(settings, args.start, end, args.tickers)))
+    elif args.group == "sentiment":
+        print(asyncio.run(_sentiment_command(settings)))
     elif args.group == "macro":
         series = args.series or settings.macro_series
         print(asyncio.run(_macro_command(settings, args.start, series)))
