@@ -1,17 +1,34 @@
 import json
-from datetime import date
+from datetime import date, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import httpx
 import pytest
 import respx
 
-from copilot.adapters.fred import FredProvider, parse_observations
+from copilot.adapters.fred import (
+    MAX_VINTAGES,
+    FredProvider,
+    merge_windows,
+    parse_observations,
+    realtime_windows,
+)
 from copilot.ports.errors import ProviderAuthError, ProviderDataInvalid, ProviderRateLimited
 from copilot.ports.macro import MacroObservation
 
 FIXTURE = json.loads((Path(__file__).parents[1] / "fixtures/fred/t10y2y_vintages.json").read_text())
 URL = "https://api.stlouisfed.org/fred/series/observations"
+VINTAGES_URL = "https://api.stlouisfed.org/fred/series/vintagedates"
+FEW_VINTAGES = {
+    "count": 4,
+    "vintage_dates": ["2025-01-03", "2025-01-06", "2025-01-07", "2025-01-08"],
+}
+
+
+@pytest.fixture(autouse=True)
+def few_vintages(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(VINTAGES_URL).mock(return_value=httpx.Response(200, json=FEW_VINTAGES))
 
 
 @respx.mock
@@ -88,3 +105,54 @@ def test_malformed_records_are_rejected(records: object) -> None:
 def test_missing_api_key_fails_fast() -> None:
     with pytest.raises(ProviderAuthError, match="COPILOT_FRED_API_KEY"):
         FredProvider(None)
+
+
+def test_long_series_are_split_into_back_to_back_windows() -> None:
+    vintages = [date(2010, 1, 1) + timedelta(days=i) for i in range(2 * MAX_VINTAGES + 500)]
+
+    windows = realtime_windows(vintages)
+
+    assert len(windows) == 3
+    assert windows[0][0] == "1776-07-04"
+    assert windows[-1][1] == "9999-12-31"
+    for (_, end), (start, _) in pairwise(windows):
+        assert date.fromisoformat(end) + timedelta(days=1) == date.fromisoformat(start)
+
+
+def test_boundary_cut_is_merged_but_real_revisions_are_kept() -> None:
+    def rec(day: str, start: str, end: str, value: str) -> dict[str, str]:
+        return {"date": day, "realtime_start": start, "realtime_end": end, "value": value}
+
+    records = [
+        rec("2015-01-02", "2015-01-05", "2019-06-30", "17.8"),  # cut at the window end
+        rec("2015-01-02", "2019-07-01", "9999-12-31", "17.8"),  # same value continues
+        rec("2015-01-05", "2015-01-06", "2019-06-30", "19.9"),
+        rec("2015-01-05", "2019-07-01", "9999-12-31", "20.1"),  # a genuine revision
+    ]
+
+    merged = merge_windows(records)
+
+    assert [(r["date"], r["realtime_start"], r["value"]) for r in merged] == [
+        ("2015-01-02", "2015-01-05", "17.8"),
+        ("2015-01-05", "2015-01-06", "19.9"),
+        ("2015-01-05", "2019-07-01", "20.1"),
+    ]
+
+
+async def test_fetch_uses_windows_for_many_vintages(respx_mock: respx.MockRouter) -> None:
+    many = [(date(2010, 1, 1) + timedelta(days=i)).isoformat() for i in range(MAX_VINTAGES + 10)]
+    respx_mock.get(VINTAGES_URL).mock(
+        return_value=httpx.Response(200, json={"count": len(many), "vintage_dates": many})
+    )
+    route = respx_mock.get(URL).mock(
+        side_effect=[
+            httpx.Response(200, json={**FIXTURE, "count": 0, "observations": []}),
+            httpx.Response(200, json=FIXTURE),
+        ]
+    )
+
+    result = await FredProvider("k").fetch_series("VIXCLS", date(2010, 1, 1))
+
+    starts = [c.request.url.params["realtime_start"] for c in route.calls]
+    assert starts == ["1776-07-04", many[MAX_VINTAGES]]
+    assert len(result.observations) == 4
