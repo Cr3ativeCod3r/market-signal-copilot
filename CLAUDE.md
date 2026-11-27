@@ -121,3 +121,29 @@ Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / 
 - [ ] M8 Wrap-up
 
 Update this list when a milestone is finished.
+
+### Work in progress (branch `m4-ml-quality`, paused 2026-11-27)
+
+Goal: the return model lost to the rule and to SPY in the first backtest, so the
+app is pivoting to what ML does well here (volatility forecasts and calibrated
+probabilities for M5 sizing), and the process is documented in
+`docs/engineering-journal.md`. Only measured results go into docs.
+
+Done: point-in-time index membership, rank IC, evaluation windows, feature set v2,
+volatility model (`docs/results/volatility.md`), FRED windowed fetch, yfinance NaN
+fix, free-tier rate-limit headroom, news/sentiment CLI. Data in the local DB:
+729 stocks 2012-2025, FRED vintages; snapshot `18bc300288fe2cbb` in
+`backend/data/snapshots/` (gitignored).
+
+Next, in order:
+1. Rerun the model selection: `cd backend && uv run python ../scripts/research_ml.py
+   --snapshot 18bc300288fe2cbb` (about 1 h). Writes `docs/results/ml-research.md`.
+2. Holdout once, for the selected variant only: same command with `--holdout <variant>`.
+3. Write ADR-020 (pivot: forecast risk, not returns) and finish journal entry 7.
+4. README: "How this project evolved" section at the top, linking the journal.
+5. Update IMPLEMENTATION_PLAN M5 (volatility model feeds vol targeting), merge
+   `m4-ml-quality` into `main`.
+
+Free-tier facts learned: Finnhub free news covers only the trailing year;
+FRED caps 2,000 vintage dates per request; Tiingo also caps 500 symbols/month.
+API keys live in `backend/.env` (gitignored), never in `.env.example`.
