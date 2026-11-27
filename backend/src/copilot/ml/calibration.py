@@ -45,6 +45,7 @@ def fit_calibrated(
     seed: int = 0,
     columns: Sequence[str] = FEATURE_COLUMNS,
     calibration_fraction: float = CALIBRATION_FRACTION,
+    rank_features: bool = False,
 ) -> CalibratedModel:
     """Fit the model on the early sessions and calibrate on the last ones.
 
@@ -63,6 +64,7 @@ def fit_calibrated(
         config=config,
         seed=seed,
         columns=columns,
+        rank_features=rank_features,
     )
     calib = labelled[labelled["as_of_date"].isin(calib_days)]
     iso = fit_isotonic(model.predict_proba(calib), calib[target].to_numpy(dtype=float))

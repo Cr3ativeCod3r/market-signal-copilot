@@ -43,7 +43,9 @@ async def startup(ctx: dict[str, Any]) -> None:
             LeaseManager(redis, sessions),
             NyseCalendar(),
             clock,
-            FeatureInputs(settings.macro_series, settings.sentiment_model_version),
+            FeatureInputs(
+                settings.macro_series, settings.sentiment_model_version, settings.benchmark_symbol
+            ),
             SignalConfig(benchmark=settings.benchmark_symbol),
         ),
         ingestion=IngestionService(

@@ -42,12 +42,13 @@ class Settings(BaseSettings):
     model_dir: str = Field(default="data/models", description="Exported ML models (gitignored).")
     rate_limits: dict[str, list[tuple[int, float]]] = Field(
         default={
-            "tiingo": [(50, 3600), (1000, 86400)],
+            # Free tiers, with headroom below the published limits:
+            "tiingo": [(45, 3600), (900, 86400)],  # 50/h, 1000/day (and 500 symbols/month)
             "yfinance": [(30, 60)],  # self-imposed: Yahoo publishes no limit
-            "finnhub": [(55, 60)],
-            "marketaux": [(100, 86400)],
-            "sec_edgar": [(8, 1)],  # SEC allows 10/s; keep headroom
-            "fred": [(100, 60)],
+            "finnhub": [(30, 60)],  # 60/min
+            "marketaux": [(80, 86400)],  # 100/day
+            "sec_edgar": [(8, 1)],  # 10/s
+            "fred": [(60, 60)],  # 120/min
         },
         description="Per provider: list of (capacity, window_seconds) token buckets.",
     )

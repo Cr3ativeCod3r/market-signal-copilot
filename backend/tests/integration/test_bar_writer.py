@@ -89,3 +89,37 @@ async def test_invalid_bars_go_to_quarantine(engine: AsyncEngine) -> None:
             )
         ).scalar_one()
     assert "high_below_low" in reason
+
+
+async def test_missing_prices_from_yfinance_are_quarantined_not_fatal(engine: AsyncEngine) -> None:
+    import numpy as np
+    import pandas as pd
+
+    from copilot.adapters.yahoo import parse_records, to_records
+
+    frame = pd.DataFrame(
+        {
+            "Open": [10.0, np.nan],
+            "High": [12.0, np.nan],
+            "Low": [9.0, np.nan],
+            "Close": [11.0, np.nan],
+            "Adj Close": [11.0, np.nan],
+            "Volume": [1000, np.nan],
+        },
+        index=pd.to_datetime([D1, D2]),
+    )
+    payload = to_records(frame)
+    result = FetchResult("yfinance", "history", 1, parse_records("NANX", payload), payload)
+    ids = await _setup(engine, "NANX")
+
+    report = await _write(engine, ids, result)  # used to fail: NaN isn't valid JSON
+
+    assert (report.inserted, report.quarantined) == (1, 1)
+    assert payload[1]["close"] is None
+    async with engine.connect() as conn:
+        record = (
+            await conn.execute(
+                select(quarantine.c.record).where(quarantine.c.record["symbol"].astext == "NANX")
+            )
+        ).scalar_one()
+    assert record["close"] is None

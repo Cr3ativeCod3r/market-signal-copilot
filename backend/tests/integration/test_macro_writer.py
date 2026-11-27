@@ -73,3 +73,43 @@ async def test_payload_keeps_only_records_behind_new_rows(engine: AsyncEngine) -
             )
         ).scalar_one()
     assert payload == RECORDS[2:]
+
+
+async def test_impossible_vintage_is_quarantined_once(engine: AsyncEngine) -> None:
+    from copilot.infra.tables import quarantine
+
+    records = [
+        {
+            "date": "2018-10-05",
+            "realtime_start": "2018-10-08",
+            "realtime_end": "9999-12-31",
+            "value": "14.8",
+        },
+        {
+            "date": "2018-10-08",
+            "realtime_start": "2018-10-05",
+            "realtime_end": "9999-12-31",
+            "value": "15.7",
+        },
+    ]
+    sessions = create_session_factory(engine)
+
+    async with sessions() as s, s.begin():
+        first = await MacroWriter(s).write(_result("MW3", records))
+    async with sessions() as s, s.begin():
+        again = await MacroWriter(s).write(_result("MW3", records))
+
+    assert (first.inserted, first.quarantined) == (1, 1)
+    assert again.inserted == 0
+    async with engine.connect() as conn:
+        reasons = (
+            (
+                await conn.execute(
+                    select(quarantine.c.reason).where(quarantine.c.reason.like("MW3:%"))
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert reasons == ["MW3: vintage 2018-10-05 precedes observation 2018-10-08"]
+    assert await _rows(engine, "MW3") == [(date(2018, 10, 5), date(2018, 10, 8), 14.8)]

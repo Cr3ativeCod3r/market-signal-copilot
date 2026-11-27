@@ -118,7 +118,11 @@ async def _first_success[T](
         except ProviderError as exc:
             errors.append(exc)
             log.warning(
-                "provider_failed_trying_next", provider=name, what=what, error=type(exc).__name__
+                "provider_failed_trying_next",
+                provider=name,
+                what=what,
+                error=type(exc).__name__,
+                detail=exc.detail[:200],  # e.g. "HTTP 429" vs "local rate budget exhausted"
             )
     chain = "fallback(" + ",".join(names) + ")"
     if all(isinstance(e, ProviderNotFound) for e in errors):

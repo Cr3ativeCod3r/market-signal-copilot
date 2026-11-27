@@ -1,6 +1,6 @@
 # Feature catalog
 
-Feature set **`v1`**, produced by `features@1` (`backend/src/copilot/features/build.py`).
+Feature set **`v2`**, produced by `features@2` (`backend/src/copilot/features/build.py`).
 One row per (instrument, NYSE session) in `derived.features`.
 
 ## How a row is computed
@@ -33,6 +33,17 @@ session's value doesn't depend on how much history was loaded.
 | `atr_14_pct` | simple mean of true range over 14 sessions, divided by the close | 15 bars |
 | `ma_cross_50_200` | SMA(50) / SMA(200) − 1 | 200 bars |
 | `vol_21d` | annualized standard deviation of daily log returns (×√252) | 22 bars |
+| `ret_63d` | log return over 63 sessions (about 3 months) | 64 bars |
+| `high_52w_dist` | close / highest close of the last 252 sessions − 1, in [−1, 0] | 252 bars |
+| `volume_ratio_21_63` | mean volume over 21 sessions / mean over 63 | 63 bars |
+| `amihud_21` | log(1 + mean of \|daily return\| per $1M traded), illiquidity | 22 bars |
+| `beta_63` | rolling beta of daily returns to SPY | 64 bars |
+| `idio_vol_63` | annualized volatility of returns not explained by SPY (beta-adjusted) | 64 bars |
+
+`v2` added the last six (52-week-high proximity, attention, illiquidity and the
+low-idiosyncratic-volatility effect are documented in the asset-pricing
+literature). `beta_63` and `idio_vol_63` need the benchmark's bars, read
+point-in-time like every other input.
 
 Wilder's RSI/ATR and EMAs are deliberately not used: their recursive smoothing depends
 on the first bar loaded, so a live run and a rebuild would disagree.
@@ -79,8 +90,8 @@ reproduced (`tests/integration/test_feature_corrections.py`).
 
 | Column | Meaning |
 |---|---|
-| `feature_set_version` | the schema of `values` (`v1`) |
-| `pipeline_version` | the code that computed them (`features@1`) |
+| `feature_set_version` | the schema of `values` (`v2`) |
+| `pipeline_version` | the code that computed them (`features@2`) |
 | `input_snapshot_id` | hash of the raw inputs the run read for the symbol |
 | `knowledge_cutoff` | K |
 | `computed_at` | when the row was written |

@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from sklearn.metrics import roc_auc_score
 
-from copilot.ml.model import fit_model
+from copilot.ml.model import design_matrix, fit_model
 
 
 def synthetic(n_days: int = 300, n_symbols: int = 20, seed: int = 0) -> pd.DataFrame:
@@ -54,3 +54,26 @@ def test_unlabelled_rows_are_ignored_and_one_class_is_refused() -> None:
 
     with pytest.raises(ValueError, match="both classes"):
         fit_model(data.assign(target=1.0), seed=1)
+
+
+def test_rank_features_use_only_the_same_session() -> None:
+    data = synthetic(n_days=30)
+    changed = data.copy()
+    later = changed["as_of_date"] > data["as_of_date"].iloc[0]
+    changed.loc[later, "mom_12_1"] *= 100  # rescale every later session
+
+    first_day = data["as_of_date"] == data["as_of_date"].iloc[0]
+    before = design_matrix(data, rank_features=True)[first_day]
+    after = design_matrix(changed, rank_features=True)[first_day]
+
+    pd.testing.assert_frame_equal(before, after)
+    assert before["mom_12_1"].between(0, 1).all()
+    assert before["vix"].equals(data.loc[first_day, "vix"].astype(float))  # market-wide: raw
+
+
+def test_rank_features_model_still_learns() -> None:
+    data = synthetic()
+    train = data[data["as_of_date"] < date(2020, 9, 1)]
+    test = data[data["as_of_date"] >= date(2020, 9, 1)]
+    model = fit_model(train, seed=7, rank_features=True)
+    assert roc_auc_score(test["target"], model.predict_proba(test)) > 0.8

@@ -6,6 +6,7 @@ it is the fallback, not the primary. Personal/research use only.
 """
 
 import asyncio
+import math
 from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
@@ -30,20 +31,30 @@ def _download(symbol: str, start: date, end: date) -> pd.DataFrame:
     return frame
 
 
+def _json_number(value: Any) -> Any:
+    """NaN and infinities aren't valid JSON (Postgres rejects them): store null."""
+    return None if isinstance(value, float) and not math.isfinite(value) else value
+
+
 def to_records(frame: pd.DataFrame) -> list[dict[str, Any]]:
     """Turn yfinance's DataFrame into a JSON-serialisable payload."""
     return [
         {
             "date": pd.Timestamp(idx).date().isoformat(),  # type: ignore[arg-type]
-            "open": row["Open"],
-            "high": row["High"],
-            "low": row["Low"],
-            "close": row["Close"],
-            "adj_close": row.get("Adj Close"),
-            "volume": row["Volume"],
+            "open": _json_number(row["Open"]),
+            "high": _json_number(row["High"]),
+            "low": _json_number(row["Low"]),
+            "close": _json_number(row["Close"]),
+            "adj_close": _json_number(row.get("Adj Close")),
+            "volume": _json_number(row["Volume"]),
         }
         for idx, row in frame.iterrows()
     ]
+
+
+def _price(value: Any) -> float:
+    """A missing price becomes NaN, so validation quarantines the bar with a reason."""
+    return math.nan if value is None else float(value)
 
 
 def parse_records(symbol: str, payload: Any) -> list[DailyBar]:
@@ -52,12 +63,12 @@ def parse_records(symbol: str, payload: Any) -> list[DailyBar]:
             DailyBar(
                 symbol=symbol,
                 bar_date=date.fromisoformat(r["date"]),
-                open=float(r["open"]),
-                high=float(r["high"]),
-                low=float(r["low"]),
-                close=float(r["close"]),
+                open=_price(r["open"]),
+                high=_price(r["high"]),
+                low=_price(r["low"]),
+                close=_price(r["close"]),
                 adj_close=None if r.get("adj_close") is None else float(r["adj_close"]),
-                volume=int(r["volume"]),
+                volume=-1 if r["volume"] is None else int(r["volume"]),  # -1: unknown, rejected
             )
             for r in payload
         ]
