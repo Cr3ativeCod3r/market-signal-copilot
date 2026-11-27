@@ -108,3 +108,32 @@ def test_only_index_members_of_the_day_are_picked(tmp_path: Path) -> None:
     result = run_backtest(snapshot, FAST)
 
     assert "S00" not in set(result.predictions["symbol"])
+
+
+def test_rank_ic_t_does_not_count_overlapping_labels_twice() -> None:
+    import numpy as np
+    import pandas as pd
+
+    from copilot.backtest.run import rank_ic
+
+    rng = np.random.default_rng(0)
+    rows = []
+    for block in range(40):  # every 5 sessions share one draw: overlapping 5-day labels
+        edge = rng.normal(0.1, 1.0)
+        for day in range(5):
+            for _stock in range(10):
+                score = rng.normal()
+                rows.append(
+                    {
+                        "as_of_date": block * 5 + day,
+                        "score": score,
+                        "fwd_excess": edge * score + rng.normal(0, 0.1),
+                    }
+                )
+    frame = pd.DataFrame(rows)
+
+    naive = rank_ic(frame, step=1)
+    honest = rank_ic(frame, step=5)
+
+    assert honest["sessions"] == 40
+    assert abs(naive["t"]) > 1.8 * abs(honest["t"])  # about sqrt(5) apart

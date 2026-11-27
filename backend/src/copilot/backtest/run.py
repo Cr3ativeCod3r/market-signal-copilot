@@ -35,7 +35,7 @@ from copilot.ml.walk_forward import walk_forward
 from copilot.signals.baseline import LONG, baseline_signals
 from copilot.snapshots.store import Snapshot
 
-CODE_VERSION = "backtest@2"
+CODE_VERSION = "backtest@3"
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +77,7 @@ class BacktestResult:
     predictions: pd.DataFrame
     """Every out-of-sample score: symbol, as_of_date, score, eligible, target, fwd_excess."""
     folds: int
+    horizon: int = 1
 
     def metrics(self) -> dict[str, Any]:
         """JSON-ready summary, stored in derived.backtest_runs."""
@@ -87,7 +88,7 @@ class BacktestResult:
             "oos_start": str(sessions[0]),
             "oos_end": str(sessions[-1]),
             "predictions": len(self.predictions),
-            "rank_ic": rank_ic(self.predictions),
+            "rank_ic": rank_ic(self.predictions, step=self.horizon),
         }
         known = self.predictions.dropna(subset=["target"])
         if "prob" in known and len(known):
@@ -132,17 +133,20 @@ def _scores(data: pd.DataFrame, config: BacktestConfig, seed: int) -> tuple[pd.D
     return pd.concat(parts, ignore_index=True), len(folds)
 
 
-def rank_ic(predictions: pd.DataFrame) -> dict[str, float]:
+def rank_ic(predictions: pd.DataFrame, step: int = 1) -> dict[str, float]:
     """Mean per-session Spearman correlation of score with the realized excess return.
 
     The standard measure of a cross-sectional signal, independent of
-    portfolio construction. ``t`` is the mean over its standard error.
+    portfolio construction. ``t`` is the mean over its standard error,
+    computed on sessions ``step`` apart: with an h-session label, adjacent
+    sessions share h-1 days of the same returns, and counting them all would
+    overstate t (by up to sqrt(h)). Pass the label horizon.
     """
     known = predictions.dropna(subset=["fwd_excess"])
     per_day = known.groupby("as_of_date")[["score", "fwd_excess"]].apply(
         lambda g: g["score"].rank().corr(g["fwd_excess"].rank()) if len(g) > 2 else np.nan
     )
-    per_day = per_day.dropna()
+    per_day = per_day.dropna().sort_index().iloc[::step]
     if len(per_day) < 2:
         return {"mean": 0.0, "t": 0.0, "sessions": len(per_day)}
     mean = float(per_day.mean())
@@ -208,4 +212,4 @@ def run_backtest(snapshot: Snapshot, config: BacktestConfig, seed: int = 0) -> B
     predictions["score"] = predictions["score"].astype(float).round(12)
     if "prob" in predictions:
         predictions["prob"] = np.round(predictions["prob"].astype(float), 12)
-    return BacktestResult(report, predictions, n_folds)
+    return BacktestResult(report, predictions, n_folds, config.horizon)
