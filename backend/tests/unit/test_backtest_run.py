@@ -94,3 +94,17 @@ def test_evaluation_window_limits_the_report(tmp_path: Path) -> None:
     assert late.predictions["as_of_date"].min() >= late.report.net_returns.index[0]
     with pytest.raises(ValueError, match="evaluation window"):
         run_backtest(snapshot, replace(FAST, evaluate_from="2030-01-01"))
+
+
+def test_only_index_members_of_the_day_are_picked(tmp_path: Path) -> None:
+    from copilot.snapshots.store import load_snapshot, write_snapshot
+    from tests.synthetic import BENCHMARK, synthetic_frames
+
+    features, prices = synthetic_frames()
+    features["in_universe"] = features["symbol"] != "S00"  # S00 joins the index only later
+    manifest = {"feature_set_version": "v1", "benchmark": BENCHMARK}
+    snapshot = load_snapshot(tmp_path, write_snapshot(tmp_path, features, prices, manifest))
+
+    result = run_backtest(snapshot, FAST)
+
+    assert "S00" not in set(result.predictions["symbol"])

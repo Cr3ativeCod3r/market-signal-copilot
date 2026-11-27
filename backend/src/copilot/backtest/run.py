@@ -187,6 +187,8 @@ def run_backtest(snapshot: Snapshot, config: BacktestConfig, seed: int = 0) -> B
     benchmark = str(snapshot.manifest["benchmark"])
     label_frame = labels(snapshot.prices, benchmark, config.horizon)
     candidates = snapshot.features[snapshot.features["symbol"] != benchmark]
+    if "in_universe" in candidates:  # index membership as of each session
+        candidates = candidates[candidates["in_universe"]]
     data = candidates.merge(label_frame, on=["symbol", "as_of_date"], how="left")
     scores, n_folds = _scores(data, config, seed)
 

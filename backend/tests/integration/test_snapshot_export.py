@@ -43,6 +43,29 @@ async def test_export_is_deterministic_and_includes_the_benchmark(
         sessions, tmp_path, *RANGE, K, benchmark="SNBENCH", symbols=["SNA"]
     )
     assert set(load_snapshot(tmp_path, only_a).features["symbol"]) == {"SNA"}
+    assert snapshot.features["in_universe"].all()  # no membership dates: always a member
+
+
+async def test_membership_is_point_in_time(engine: AsyncEngine, tmp_path: Path) -> None:
+    from copilot.domain.instruments import Instrument
+    from copilot.repositories.instruments import InstrumentRepository
+
+    sessions = create_session_factory(engine)
+    async with sessions() as s, s.begin():
+        await InstrumentRepository(s).upsert(
+            [Instrument(symbol="SNJOIN", name="x", sp500_added=date(2025, 3, 10))]
+        )
+        ids = await InstrumentRepository(s).ids_by_symbol()
+    await seed_bars(engine, {"SNJOIN": ids["SNJOIN"]}, date(2024, 6, 3), date(2025, 3, 31), SEEDED)
+    await build_features(sessions, CAL, INPUTS, ["SNJOIN"], *RANGE, K)
+
+    snapshot_id = await export_snapshot(
+        sessions, tmp_path, *RANGE, K, benchmark="SNJOIN", symbols=["SNJOIN"]
+    )
+    frame = load_snapshot(tmp_path, snapshot_id).features
+    joined = frame.set_index("as_of_date")["in_universe"]
+    assert not joined[date(2025, 3, 7)]
+    assert joined[date(2025, 3, 10)]
 
 
 async def test_features_computed_after_the_cutoff_are_excluded(
