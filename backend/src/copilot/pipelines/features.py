@@ -6,10 +6,12 @@ assembles rows per session with ``copilot.features.build``. It makes no
 network calls, so derived.features can always be rebuilt from raw.
 """
 
+import hashlib
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+import pandas as pd
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -48,6 +50,7 @@ class FeatureInputs:
 
     macro_series: Sequence[str]
     sentiment_model_version: str
+    benchmark: str = "SPY"
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +89,14 @@ async def iter_features(
     regimes = dict(
         zip(closes, regime_timeline(macro, list(closes.values()), knowledge_cutoff), strict=True)
     )
-    macro_id = facts_digest(macro)
+    async with sessions() as s:
+        bench = await PriceReader(s).bars_as_of(
+            [inputs.benchmark], start - PRICE_LOOKBACK, end, knowledge_cutoff
+        )
+    market = pd.Series(
+        bench["adj_close"].fillna(bench["close"]).to_numpy(), index=list(bench["bar_date"])
+    )
+    context_id = facts_digest(macro) + hashlib.sha256(market.to_numpy().tobytes()).hexdigest()[:16]
 
     for symbol in (s for s in symbols if s in ids):
         async with sessions() as s:
@@ -102,8 +112,10 @@ async def iter_features(
         bars = bars.drop(columns=["symbol", "source", "known_at"])
         yield SymbolFeatures(
             symbol,
-            build_rows(symbol, bars, closes, articles, regimes, knowledge_cutoff, watermark),
-            input_snapshot_id(bars, articles, macro_id),
+            build_rows(
+                symbol, bars, closes, articles, regimes, knowledge_cutoff, watermark, market
+            ),
+            input_snapshot_id(bars, articles, context_id),
         )
 
 

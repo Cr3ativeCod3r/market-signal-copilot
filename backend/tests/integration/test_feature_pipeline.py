@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from copilot.domain.calendar import NyseCalendar
+from copilot.features.build import PIPELINE_VERSION
 from copilot.infra.db import create_session_factory
 from copilot.infra.tables import features, price_bars
 from copilot.pipelines.features import FeatureInputs, build_features, iter_features
@@ -58,7 +59,7 @@ async def test_builds_rows_with_lineage_and_is_idempotent(engine: AsyncEngine) -
     assert row.values["sentiment"] == 0.5
     # Vintage 03-26 only counts from the end of 03-26, so the close sees obs 03-24 (vintage 03-25)
     assert row.values["vix"] == 18.0 + 23
-    assert (row.pipeline_version, row.knowledge_cutoff) == ("features@1", K)
+    assert (row.pipeline_version, row.knowledge_cutoff) == (PIPELINE_VERSION, K)
     assert len(row.input_snapshot_id) == 16
 
 

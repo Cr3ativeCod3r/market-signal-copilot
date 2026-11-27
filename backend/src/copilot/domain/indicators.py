@@ -26,6 +26,9 @@ ATR_WINDOW = 14
 VOL_WINDOW = 21
 MA_FAST, MA_SLOW = 50, 200
 MOMENTUM_SKIP, MOMENTUM_WINDOW = 21, 252
+HIGH_WINDOW = 252
+VOLUME_FAST, VOLUME_SLOW = 21, 63
+BETA_WINDOW = 63
 LOOKBACK_SESSIONS = MOMENTUM_WINDOW + 1
 """Bars needed before a session for every indicator to be defined."""
 
@@ -94,13 +97,60 @@ def realized_vol(close: pd.Series, window: int = VOL_WINDOW) -> pd.Series:
     return vol
 
 
-def technical_features(bars: pd.DataFrame) -> pd.DataFrame:
+def high_distance(close: pd.Series, window: int = HIGH_WINDOW) -> pd.Series:
+    """Close / highest close of the window - 1, in [-1, 0]. Near 0 = at a 52-week high."""
+    result: pd.Series = close / close.rolling(window).max() - 1
+    return result
+
+
+def volume_ratio(volume: pd.Series, fast: int = VOLUME_FAST, slow: int = VOLUME_SLOW) -> pd.Series:
+    """Recent average volume over the longer average: rising attention when above 1."""
+    result: pd.Series = volume.rolling(fast).mean() / volume.rolling(slow).mean()
+    return result.where(volume.rolling(slow).mean() > 0)
+
+
+def amihud(
+    close: pd.Series, raw_close: pd.Series, volume: pd.Series, window: int = 21
+) -> pd.Series:
+    """Amihud illiquidity: mean |daily return| per million dollars traded (log1p-scaled)."""
+    dollars = raw_close * volume / 1e6
+    impact = (close.pct_change(fill_method=None).abs() / dollars.where(dollars > 0)).rolling(window)
+    return _log(1 + impact.mean())
+
+
+def beta_and_idio_vol(
+    close: pd.Series, market: pd.Series, window: int = BETA_WINDOW
+) -> tuple[pd.Series, pd.Series]:
+    """Rolling beta to the market and annualized volatility of the residual returns.
+
+    ``market`` is the benchmark's adjusted close on the same sessions (NaN where missing).
+    """
+    stock = close.pct_change(fill_method=None)
+    bench = market.pct_change(fill_method=None)
+    cov = stock.rolling(window).cov(bench)
+    var = bench.rolling(window).var()
+    beta: pd.Series = cov / var.where(var > 0)
+    total = stock.rolling(window).var()
+    residual = (total - beta**2 * var).clip(lower=0)
+    idio = pd.Series(np.sqrt(residual.to_numpy(dtype=float) * TRADING_DAYS), index=close.index)
+    return beta, idio
+
+
+def technical_features(bars: pd.DataFrame, market: pd.Series | None = None) -> pd.DataFrame:
     """All indicators for one symbol. ``bars`` is sorted by session, one row each.
 
-    Returns a frame on the same index. Sessions without enough history are NaN.
+    ``market`` is the benchmark's adjusted close aligned to ``bars`` row by row;
+    without it the market-relative columns are NaN. Returns a frame on the same
+    index. Sessions without enough history are NaN.
     """
     adj = adjusted(bars)
     close = adj["close"]
+    aligned = (
+        pd.Series(market.to_numpy(dtype=float), index=bars.index)
+        if market is not None
+        else pd.Series(np.nan, index=bars.index)
+    )
+    beta, idio = beta_and_idio_vol(close, aligned)
     return pd.DataFrame(
         {
             "ret_1d": log_return(close, 1),
@@ -111,6 +161,12 @@ def technical_features(bars: pd.DataFrame) -> pd.DataFrame:
             "atr_14_pct": atr_pct(adj["high"], adj["low"], close),
             "ma_cross_50_200": ma_cross(close),
             "vol_21d": realized_vol(close),
+            "ret_63d": log_return(close, 63),
+            "high_52w_dist": high_distance(close),
+            "volume_ratio_21_63": volume_ratio(bars["volume"].astype(float)),
+            "amihud_21": amihud(close, bars["close"], bars["volume"].astype(float)),
+            "beta_63": beta,
+            "idio_vol_63": idio,
         },
         index=bars.index,
     )

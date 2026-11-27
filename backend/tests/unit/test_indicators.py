@@ -10,6 +10,8 @@ from copilot.domain.indicators import (
     LOOKBACK_SESSIONS,
     adjusted,
     atr_pct,
+    beta_and_idio_vol,
+    high_distance,
     log_return,
     ma_cross,
     momentum,
@@ -17,6 +19,7 @@ from copilot.domain.indicators import (
     rsi,
     technical_features,
     true_range,
+    volume_ratio,
 )
 
 
@@ -94,8 +97,10 @@ def test_split_does_not_show_up_as_a_crash() -> None:
 
 def test_every_indicator_is_defined_after_the_lookback() -> None:
     closes = list(100 * np.exp(np.cumsum(np.random.default_rng(1).normal(0, 0.01, 300))))
-    features = technical_features(bars_from_closes(closes))
+    market = pd.Series(np.linspace(100, 120, 300) + np.sin(range(300)))
+    features = technical_features(bars_from_closes(closes), market)
     assert features.iloc[LOOKBACK_SESSIONS - 1 :].notna().all().all()
+    assert technical_features(bars_from_closes(closes))["beta_63"].isna().all()  # no market
     assert features.iloc[LOOKBACK_SESSIONS - 2].isna().any()
 
 
@@ -119,3 +124,35 @@ def test_indicator_bounds(closes: list[float]) -> None:
     assert features["rsi_14"].dropna().between(0, 100).all()
     assert (features["atr_14_pct"].dropna() >= 0).all()
     assert (features["vol_21d"].dropna() >= 0).all()
+
+
+def test_high_distance_known_values() -> None:
+    close = pd.Series([10.0, 20.0, 15.0, 20.0])
+    assert high_distance(close, window=3).tolist()[2:] == [-0.25, 0.0]
+
+
+def test_volume_ratio_detects_rising_attention() -> None:
+    volume = pd.Series([100.0] * 63 + [300.0] * 21)
+    assert volume_ratio(volume).iloc[-1] == pytest.approx(300 / ((42 * 100 + 21 * 300) / 63))
+
+
+def test_beta_and_idio_vol_on_a_leveraged_copy_of_the_market() -> None:
+    rng = np.random.default_rng(4)
+    market = pd.Series(100 * np.cumprod(1 + rng.normal(0, 0.01, 100)))
+    stock = pd.Series(100 * np.cumprod(1 + 2 * market.pct_change().fillna(0)))
+
+    beta, idio = beta_and_idio_vol(stock, market)
+
+    assert beta.iloc[-1] == pytest.approx(2.0)
+    assert idio.iloc[-1] == pytest.approx(0.0, abs=1e-6)
+    assert beta.iloc[:63].isna().all()
+
+
+@settings(max_examples=40, deadline=None)
+@given(closes=prices, cut=st.integers(1, 319))
+def test_market_relative_indicators_are_causal(closes: list[float], cut: int) -> None:
+    cut = min(cut, len(closes))
+    market = pd.Series(np.linspace(100, 130, len(closes)) * (1 + 0.01 * np.sin(range(len(closes)))))
+    full = technical_features(bars_from_closes(closes), market)
+    prefix = technical_features(bars_from_closes(closes[:cut]), market.iloc[:cut])
+    pd.testing.assert_frame_equal(full.iloc[:cut], prefix)

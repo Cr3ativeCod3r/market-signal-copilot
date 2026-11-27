@@ -115,7 +115,9 @@ async def _macro_command(settings: Settings, start: date, series: list[str]) -> 
 
 
 def feature_inputs(settings: Settings) -> FeatureInputs:
-    return FeatureInputs(settings.macro_series, settings.sentiment_model_version)
+    return FeatureInputs(
+        settings.macro_series, settings.sentiment_model_version, settings.benchmark_symbol
+    )
 
 
 async def _features_command(settings: Settings, start: date, end: date, tickers: list[str]) -> str:

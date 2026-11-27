@@ -29,8 +29,8 @@ from copilot.domain.indicators import technical_features
 from copilot.domain.macro import FED_FUNDS, TERM_SPREAD, VIX, MacroRegime
 from copilot.features.sentiment import ScoredArticle, sentiment_as_of
 
-FEATURE_SET_VERSION = "v1"
-PIPELINE_VERSION = "features@1"
+FEATURE_SET_VERSION = "v2"
+PIPELINE_VERSION = "features@2"
 SENTIMENT_LOOKBACK = timedelta(days=7)
 STALE_PRICE_LIMIT = timedelta(days=7)
 """A row is produced from the latest bar up to this old, flagged ``prices``."""
@@ -79,6 +79,7 @@ def build_rows(
     regimes: Mapping[date, MacroRegime],
     known_by: datetime,
     news_watermark: datetime | None = None,
+    market: pd.Series | None = None,
 ) -> list[FeatureRow]:
     """Feature rows for ``symbol`` on each session with a bar at most a week old.
 
@@ -91,11 +92,14 @@ def build_rows(
         known_by: the knowledge cutoff K.
         news_watermark: newest ``known_at`` of scored news at K. News for a
             session is complete once a fetch has run after its close.
+        market: the benchmark's adjusted close by session date (for beta and
+            idiosyncratic volatility).
     """
     if bars.empty:
         return []
     ordered = bars.sort_values("bar_date").reset_index(drop=True)
-    technical = technical_features(ordered)
+    aligned = market.reindex(list(ordered["bar_date"])) if market is not None else None
+    technical = technical_features(ordered, aligned)
     technical.index = pd.Index(ordered["bar_date"])
     by_day: dict[date, dict[str, float]] = technical.to_dict("index")  # type: ignore[assignment]
     bar_days = list(by_day)
