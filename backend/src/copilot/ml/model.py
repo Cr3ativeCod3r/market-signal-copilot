@@ -32,6 +32,10 @@ FEATURE_COLUMNS: tuple[str, ...] = (
     "fed_funds_change_3m",
 )
 MODEL_VERSION = "lgbm@1"
+MARKET_WIDE: frozenset[str] = frozenset(
+    {"vix", "term_spread", "curve_inverted", "fed_funds_change_3m"}
+)
+"""Same value for every stock on a session: never ranked across stocks."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,18 +51,35 @@ class ModelConfig:
 class SignalModel:
     """A fitted classifier over ``FEATURE_COLUMNS`` (missing columns read as NaN)."""
 
-    def __init__(self, booster: lgb.LGBMClassifier, columns: Sequence[str]) -> None:
+    def __init__(
+        self, booster: lgb.LGBMClassifier, columns: Sequence[str], rank_features: bool = False
+    ) -> None:
         self._booster = booster
         self.columns = tuple(columns)
+        self.rank_features = rank_features
 
     def predict_proba(self, frame: pd.DataFrame) -> np.ndarray:
         """P(target = 1) per row."""
-        raw = self._booster.predict_proba(design_matrix(frame, self.columns))
+        raw = self._booster.predict_proba(design_matrix(frame, self.columns, self.rank_features))
         return np.asarray(raw, dtype=float)[:, 1]
 
 
-def design_matrix(frame: pd.DataFrame, columns: Sequence[str] = FEATURE_COLUMNS) -> pd.DataFrame:
-    return frame.reindex(columns=list(columns)).astype(float)
+def design_matrix(
+    frame: pd.DataFrame, columns: Sequence[str] = FEATURE_COLUMNS, rank_features: bool = False
+) -> pd.DataFrame:
+    """Model inputs. With ``rank_features``, stock-specific columns become per-session
+    percentile ranks in (0, 1].
+
+    Ranking within a session uses only that session's cross-section, so it adds
+    no look-ahead. It removes level shifts over time (a 20% momentum means
+    something different in 2017 and 2020) that trees otherwise split on.
+    """
+    matrix = frame.reindex(columns=list(columns)).astype(float)
+    if rank_features:
+        stock_specific = [c for c in matrix.columns if c not in MARKET_WIDE]
+        sessions = frame["as_of_date"]
+        matrix[stock_specific] = matrix[stock_specific].groupby(sessions).rank(pct=True)
+    return matrix
 
 
 def fit_model(
@@ -68,6 +89,7 @@ def fit_model(
     config: ModelConfig | None = None,
     seed: int = 0,
     columns: Sequence[str] = FEATURE_COLUMNS,
+    rank_features: bool = False,
 ) -> SignalModel:
     """Fit on rows with a known target. Same data, config and seed → same model.
 
@@ -85,5 +107,5 @@ def fit_model(
         n_jobs=1,
         verbose=-1,
     )
-    booster.fit(design_matrix(rows, columns), rows[target].astype(int))
-    return SignalModel(booster, columns)
+    booster.fit(design_matrix(rows, columns, rank_features), rows[target].astype(int))
+    return SignalModel(booster, columns, rank_features)
