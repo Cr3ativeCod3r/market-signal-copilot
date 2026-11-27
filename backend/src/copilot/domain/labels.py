@@ -55,3 +55,23 @@ def labels(prices: pd.DataFrame, benchmark: str, horizon: int = DEFAULT_HORIZON)
     out["target"] = np.where(out["fwd_excess"].isna(), np.nan, (out["fwd_excess"] > 0) * 1.0)
     out.index.names = ["as_of_date", "symbol"]
     return out.reset_index()[["symbol", "as_of_date", "fwd_return", "fwd_excess", "target"]]
+
+
+VOL_HORIZON = 21
+"""Sessions ahead for volatility forecasts: about one month."""
+
+
+def forward_volatility(closes: pd.DataFrame, horizon: int = VOL_HORIZON) -> pd.DataFrame:
+    """Annualized realized volatility over the next ``horizon`` sessions.
+
+    For session T it uses the daily log returns of T+1 .. T+horizon, i.e. the
+    closes of T .. T+horizon and nothing else. The last ``horizon`` sessions
+    have no label yet (NaN). A session with any missing close in that span is
+    NaN too, rather than a volatility of fewer days.
+    """
+    if horizon < 2:
+        raise ValueError("horizon must be at least two sessions")
+    daily = (closes / closes.shift(1)).apply(np.log)
+    future = daily.rolling(horizon).std(ddof=1).shift(-horizon)  # std of T+1..T+h, at T
+    result: pd.DataFrame = future * np.sqrt(252)
+    return result
