@@ -168,7 +168,13 @@ class BarWriter:
                     {
                         "source": result.source,
                         "kind": "price_bar",
-                        "record": {**asdict(r.bar), "bar_date": r.bar.bar_date.isoformat()},
+                        "record": {
+                            **{
+                                k: None if isinstance(v, float) and v != v else v  # NaN -> null
+                                for k, v in asdict(r.bar).items()
+                            },
+                            "bar_date": r.bar.bar_date.isoformat(),
+                        },
                         "reason": r.reason,
                         "payload_id": payload_id,
                     }
