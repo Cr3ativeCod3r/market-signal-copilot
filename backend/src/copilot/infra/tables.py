@@ -231,6 +231,16 @@ watchlists = Table(
     schema="app",
 )
 
+outbox = Table(
+    "outbox",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("event_type", Text, nullable=False),
+    Column("payload", JSONB, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="app",
+)
+
 signals = Table(
     "signals",
     metadata,

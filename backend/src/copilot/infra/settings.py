@@ -71,6 +71,13 @@ class Settings(BaseSettings):
     explain_retry_after_seconds: int = Field(
         default=20, description="Retry-After sent with a shed /explain request."
     )
+    events_poll_seconds: float = Field(
+        default=2.0, description="How often an /v1/events stream checks the outbox."
+    )
+    events_max_stream_seconds: float = Field(
+        default=300.0,
+        description="Stream lifetime; clients reconnect with Last-Event-ID and miss nothing.",
+    )
     explain_max_headlines: int = Field(
         default=10, description="Most headlines get_news hands the model, to bound its prompt."
     )
