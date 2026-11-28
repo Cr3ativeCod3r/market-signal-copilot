@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from copilot.domain.calendar import NyseCalendar
+from copilot.domain.instruments import Instrument
 from copilot.infra.clock import FixedClock
 from copilot.infra.db import create_session_factory
 from copilot.infra.tables import features, signals
@@ -14,6 +15,7 @@ from copilot.jobs.fencing import LeaseManager
 from copilot.jobs.runner import RunOutcome
 from copilot.pipelines.features import FeatureInputs, build_features
 from copilot.pipelines.signals import SignalConfig, generate_signals
+from copilot.repositories.instruments import InstrumentRepository
 from copilot.services.derived import DailyDerived
 from tests.integration.seed import MODEL, reset_macro, seed_bars, seed_instruments
 
@@ -128,3 +130,33 @@ async def test_daily_job_runs_once_per_session(engine: AsyncEngine, redis: Redis
     second = await job.run(SYMBOLS)
 
     assert (first, second) == (RunOutcome.SUCCEEDED, RunOutcome.SKIPPED)
+
+
+async def test_only_index_members_of_the_day_get_signals(engine: AsyncEngine) -> None:
+    """A stock removed from the index before the session gets no signal."""
+    ids = await seed_instruments(engine, ["SGIN", "SGOUT", "SGBENCH3"])
+    sessions = create_session_factory(engine)
+    async with sessions() as s, s.begin():
+        await InstrumentRepository(s).upsert(
+            [Instrument(symbol="SGOUT", name="SGOUT", sp500_removed=date(2025, 1, 2))]
+        )
+    await seed_bars(engine, ids, date(2024, 1, 2), date(2025, 3, 31), SEEDED)
+    await build_features(
+        sessions, CAL, FeatureInputs(["VIXCLS"], MODEL), ["SGIN", "SGOUT"], DAY, DAY, K
+    )
+
+    await generate_signals(
+        sessions, DAY, K, SignalConfig(benchmark="SGBENCH3", min_train_sessions=10_000)
+    )
+
+    async with engine.connect() as conn:
+        scored = set(
+            (
+                await conn.execute(
+                    select(signals.c.instrument_id).where(
+                        signals.c.instrument_id.in_([ids["SGIN"], ids["SGOUT"]])
+                    )
+                )
+            ).scalars()
+        )
+    assert scored == {ids["SGIN"]}

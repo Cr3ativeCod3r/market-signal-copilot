@@ -1,7 +1,8 @@
 """Daily signals from the feature store (derived data from derived data).
 
 For session T, with knowledge cutoff K:
-- the baseline scores every stock (no training needed);
+- only S&P 500 members of each session are trained on and scored;
+- the baseline scores every member (no training needed);
 - the LightGBM model is fitted on the history whose labels were already
   realized by T (labels need T+h prices, which simply don't exist yet for
   the last h sessions), calibrated on its most recent slice, and scores T.
@@ -119,8 +120,21 @@ async def generate_signals(
         prices = await PriceReader(s).bars_as_of(
             symbols, day - config.history, day, knowledge_cutoff
         )
-        sectors = {i.symbol: i.sector for i in await InstrumentRepository(s).all()}
-    features = features[features["symbol"] != config.benchmark]
+        instruments = {i.symbol: i for i in await InstrumentRepository(s).all()}
+    sectors = {symbol: i.sector for symbol, i in instruments.items()}
+    # Train and score only S&P 500 members of each session, as the backtest does:
+    # other stocks with features (former members, reused tickers, ETFs) are not
+    # in the universe, and today's members would be look-ahead for past sessions.
+    member = [
+        symbol != config.benchmark
+        and symbol in instruments
+        and instruments[symbol].in_sp500_on(day_)
+        for symbol, day_ in zip(features["symbol"], features["as_of_date"], strict=True)
+    ]
+    features = features[member]
+    if day not in set(features["as_of_date"]):
+        log.warning("signals_no_members", day=str(day))
+        return SignalReport(day, 0, 0, 0)
     today = features[features["as_of_date"] == day]
     lineage: dict[Any, dict[Any, Any]] = today.set_index("symbol")[
         ["instrument_id", "version", "input_snapshot_id", "incomplete"]
