@@ -27,7 +27,13 @@ Load is described by parameters, not adjectives:
 | Daily EOD data | freshness after NYSE close | < 2 h on 90% of sessions |
 | Ingestion | lost sessions when one provider is down | 0 (fallback chain) |
 
-Measured values: `TODO(measure)` in M8 (`docs/perf/load-test.md`).
+Measured so far:
+
+| Interface | Metric | Measured | Source |
+|---|---|---|---|
+| `POST /v1/explain` | time to first token, p50 / p95 | 178 s / 285 s, **misses the target** (local `qwen3:4b` on a laptop, 12 cases) | [grounding eval](ml/grounding-eval.md), [ADR-018](adr/018-llm-grounding-and-ethics.md) |
+
+Other values: `TODO(measure)` in M8 (`docs/perf/load-test.md`).
 
 ## Rules that follow from the SLOs
 

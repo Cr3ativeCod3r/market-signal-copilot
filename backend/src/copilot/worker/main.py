@@ -7,6 +7,7 @@ that already succeeded is skipped by the job runner, so frequent firing
 costs one cheap query.
 """
 
+from pathlib import Path
 from typing import Any, ClassVar
 
 from arq import cron
@@ -22,9 +23,11 @@ from copilot.jobs.fencing import LeaseManager
 from copilot.pipelines.features import FeatureInputs
 from copilot.pipelines.signals import SignalConfig
 from copilot.repositories.instruments import InstrumentRepository
+from copilot.services.backtest_requests import run_next
+from copilot.services.data_quality import AuditConfig, audit
 from copilot.services.derived import DailyDerived
 from copilot.services.ingestion import IngestionService
-from copilot.wiring import build_market_data
+from copilot.wiring import build_audit_sample, build_market_data
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -47,6 +50,14 @@ async def startup(ctx: dict[str, Any]) -> None:
                 settings.macro_series, settings.sentiment_model_version, settings.benchmark_symbol
             ),
             SignalConfig(benchmark=settings.benchmark_symbol),
+        ),
+        clock=clock,
+        audit_sample=build_audit_sample(settings, redis, clock),
+        audit_config=AuditConfig(
+            window_sessions=settings.audit_window_sessions,
+            sample_size=settings.audit_sample_size,
+            divergence_threshold=settings.audit_divergence_threshold,
+            max_daily_move=settings.audit_max_daily_move,
         ),
         ingestion=IngestionService(
             sessions,
@@ -80,11 +91,52 @@ async def build_latest_derived(ctx: dict[str, Any]) -> str:
     return f"derived: {outcome}"
 
 
+async def run_backtest_requests(ctx: dict[str, Any]) -> str:
+    """Drain the backtest queue, stopping at the first failure.
+
+    A failure is recorded on its request. Stopping (rather than moving on)
+    keeps a broken dependency, such as the database, from spinning this
+    loop; the next minute's tick picks up the rest.
+    """
+    settings = get_settings()
+    done = failed = 0
+    while True:
+        try:
+            finished = await run_next(
+                ctx["sessions"],
+                Path(settings.snapshot_dir),
+                stale_after_seconds=settings.backtest_claim_timeout_seconds,
+                max_attempts=settings.backtest_max_attempts,
+            )
+        except Exception:  # recorded as failed on the request; the next tick goes on
+            failed += 1
+            finished = None
+        if finished is None:
+            return f"backtests: {done} succeeded, {failed} failed"
+        done += 1
+
+
+async def audit_data_quality(ctx: dict[str, Any]) -> str:
+    """Nightly audit of stored bars: missing sessions, jumps, source gaps."""
+    report = await audit(
+        ctx["sessions"], NyseCalendar(), ctx["clock"], ctx["audit_sample"], ctx["audit_config"]
+    )
+    return f"audit {report.as_of_date}: {report.counts}"
+
+
 class WorkerSettings:
-    functions: ClassVar = [ingest_latest_session, build_latest_derived]
+    functions: ClassVar = [
+        ingest_latest_session,
+        build_latest_derived,
+        run_backtest_requests,
+        audit_data_quality,
+    ]
     cron_jobs: ClassVar = [
         cron(ingest_latest_session, minute={0, 30}, run_at_startup=True),
         cron(build_latest_derived, minute={15, 45}),
+        cron(run_backtest_requests, minute=set(range(60)), unique=True),
+        # 07:00 UTC: after the evening ingestion runs, before the US open.
+        cron(audit_data_quality, hour={7}, minute={0}, unique=True),
     ]
     on_startup = startup
     on_shutdown = shutdown

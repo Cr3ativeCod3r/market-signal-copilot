@@ -65,3 +65,21 @@ async def redis(redis_url: str) -> AsyncIterator[Redis]:
     await client.flushdb()
     yield client
     await client.aclose()
+
+
+@pytest.fixture
+def api_factory(migrated_url: str, redis_url: str):  # type: ignore[no-untyped-def]
+    """Build the real app against the test containers, with a chosen clock."""
+    from datetime import datetime
+
+    from copilot.api.app import create_app
+    from copilot.infra.clock import FixedClock
+    from copilot.infra.settings import Settings
+
+    def build(now: datetime, llm=None, **overrides):  # type: ignore[no-untyped-def]
+        settings = Settings(  # type: ignore[call-arg]
+            env="test", database_url=migrated_url, redis_url=redis_url, _env_file=None, **overrides
+        )
+        return create_app(settings, clock=FixedClock(now), llm=llm)
+
+    return build

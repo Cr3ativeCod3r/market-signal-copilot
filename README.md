@@ -25,16 +25,18 @@ The core thesis: **raw market data is an immutable, bitemporal system of record.
 | Systems of record vs derived data (ch. 1) | Signal logic changes often, while provider APIs have tight rate limits | Append-only `raw` schema. `copilot rebuild` drops and rebuilds `derived` with zero network calls and checks a content digest | [001](docs/adr/001-system-of-record-vs-derived-data.md) |
 | Event time vs processing time (ch. 12) | **Look-ahead bias**: a backtest that "knows" news or price corrections before they were published | Bitemporal model (`event_time` + `known_at`). Every feature is computed point-in-time through the as-of readers, verified by property-based tests and an import-linter contract | [006](docs/adr/006-bitemporal-point-in-time.md) |
 | Straggler events and corrections (ch. 12) | Macro data is revised. News and bars arrive late | Features carry a knowledge cutoff. ALFRED vintages are used per session. Late data appends a corrected feature version, never an overwrite | [019](docs/adr/019-knowledge-cutoff-and-vintages.md) |
-| Retry storms, circuit breakers, token buckets (ch. 2) | Free data APIs allow as little as 25–1000 requests per day | Per-provider token bucket in Redis, backoff with jitter, circuit breaker, provider fallback chain | [005](docs/adr/005-overload-protection.md) |
+| Retry storms, circuit breakers, token buckets (ch. 2) | Free data APIs allow as little as 25–1000 requests per day | Per-provider token bucket in Redis, backoff with jitter, circuit breaker, provider fallback chain. `/explain` sheds load: over the cap, 503 + `Retry-After` at once | [005](docs/adr/005-overload-protection.md) |
 | Network calls are not function calls (ch. 5, 9) | Timeouts with unknown outcomes, partial failures | Explicit timeouts, typed transient/permanent errors, retries for idempotent calls only | [004](docs/adr/004-network-failures.md) |
 | Percentiles and tail latency amplification (ch. 2) | One slow upstream call slows the whole user request | No external API on a user request path. SLOs defined at p95/p99 | [003](docs/adr/003-nonfunctional-requirements.md) |
 | End-to-end idempotency (ch. 13) | Double clicks and retries starting duplicate backtests | `Idempotency-Key` generated in React, enforced by a `UNIQUE` constraint in Postgres | [008](docs/adr/008-idempotent-writes.md) |
 | Leases and fencing tokens (ch. 9) | A paused "zombie" worker overwriting newer results | Redis lease + monotonically increasing fencing token checked by the database | [011](docs/adr/011-leases-and-fencing.md) |
 | Batch: immutable inputs, deterministic outputs (ch. 11) | Backtests that can't be reproduced | Backtest = pure function of a content-addressed Parquet snapshot, config, code version and seed. Results cached by that key, never overwritten | [009](docs/adr/009-deterministic-batch.md) |
 | Materialized views (ch. 12) | The signals screen needs one fast read, not five joins | `derived.signal_dashboard`, refreshed `CONCURRENTLY` after each signal run | — |
+| Outbox instead of dual writes (ch. 12) | "New signals" must reach the UI even if the worker crashes right after committing | The event row commits in the same transaction as the refreshed view. `/v1/events` tails the outbox over SSE from `Last-Event-ID`: at-least-once, no relay | [014](docs/adr/014-transactional-outbox.md) |
 | Encoding and evolution (ch. 5) | Data outlives code. Provider formats change | Raw payloads stored with a parser version, additive-only `/v1` API, expand/contract migrations, OpenAPI contract check in CI | [010](docs/adr/010-schema-evolution.md) |
 | Accountability for predictions (ch. 14) | A backtest tuned until it looks good is noise reported as skill | Model selection rule fixed in advance, every trial recorded, holdout opened once. ML forecasts volatility, where it measurably works, instead of returns | [020](docs/adr/020-forecast-risk-not-returns.md) |
-| Timeliness vs integrity (ch. 13) | Free data is late or wrong sometimes | Integrity enforced by DB constraints and quarantine. Staleness shown explicitly in the UI. Nightly reconciliation audit | [016](docs/adr/016-integrity-and-quarantine.md) |
+| Doing the right thing (ch. 14) | An LLM writes fluent numbers it never saw | A free local model may only quote deterministic tool outputs; a grounding check lists every number it cannot trace, and the answer has a fixed, validated shape | [018](docs/adr/018-llm-grounding-and-ethics.md) |
+| Timeliness vs integrity (ch. 13) | Free data is late or wrong sometimes | Integrity enforced by DB constraints and quarantine. Staleness shown explicitly in the API. Nightly audit (missing sessions, unadjusted splits, sources that disagree) at `/v1/admin/data-quality` | [016](docs/adr/016-integrity-and-quarantine.md) |
 
 Ten more ideas, the evidence required for each, and the milestone where it lands are in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
 
@@ -47,11 +49,12 @@ Implemented so far:
 - **Volatility forecasts** per stock over the next 21 sessions (LightGBM on log volatility), always reported next to trailing and EWMA volatility ([results](docs/results/volatility.md)). This is the input for position sizing.
 - **Risk and position size on every signal**: volatility-targeted weight (model forecast, EWMA fallback), limited by a capped fractional Kelly where the model gives a probability; historical VaR and CVaR; an ATR stop and the drawdown at it; caps per position, per sector and in total. The database rejects a signal stored without a weight.
 
+- **LLM explanations**, streamed over SSE (`POST /v1/explain`): a free local model (Ollama, `qwen3:4b`) gathers facts with four read-only tools and writes a thesis, risks and invalidation conditions. Every number in the answer is checked against the tool outputs, and the ones it can't trace are listed. On 12 real cases: 12/12 valid answers, 9/12 fully grounded (141 of 146 numbers), but slow: the first answer token takes about 3 minutes on a laptop, far over the 2 s target ([evaluation](docs/ml/grounding-eval.md), [ADR-018](docs/adr/018-llm-grounding-and-ethics.md)).
+- **REST API** for tickers and bars (with staleness), signals (cursor pages), idempotent backtests, watchlists with ETags, change notifications over SSE (`/v1/events`) and the nightly data quality report (`/v1/admin/data-quality`).
+
 Still planned:
 
-- **Daily signal ranking** for a watchlist of US-listed stocks (S&P 500 universe), combining technical features, FinBERT news sentiment and the US macro regime (FRED).
-- **LLM explanations** (Claude, tool use) that only describe numbers produced by deterministic tools, with an automated grounding check.
-- **Data quality dashboard**: freshness, quarantined records, cross-provider price reconciliation.
+- **Web app** (M7): signals screen, explanations, watchlists, data quality screen.
 
 ## Architecture
 
@@ -62,7 +65,7 @@ Still planned:
   FastAPI modular monolith
     api/ → services/ → domain/ (pure, no I/O)
               │
-        ports (Protocol) ── adapters: Tiingo · yfinance · Finnhub · SEC EDGAR · FRED · Claude
+        ports (Protocol) ── adapters: Tiingo · yfinance · Finnhub · SEC EDGAR · FRED · Ollama
         │                   │
         ▼                   ▼
   PostgreSQL            Redis                Worker (ARQ)
@@ -88,6 +91,8 @@ uv run copilot snapshot export --from 2024-01-02 --tickers AAPL,MSFT   # prints 
 uv run copilot rebuild --from 2024-01-02     # drop + rebuild derived data offline: "(identical)"
 ```
 
+Explanations need [Ollama](https://ollama.com) running locally with a tool-calling model: `ollama pull qwen3:4b` (free, about 2.5 GB). Everything else works without it.
+
 A backtest needs about two years of features before its first out-of-sample session: `uv run copilot backtest run --snapshot <id>`. Tests: `make lint` and `make test` (integration tests start containers).
 
 ## Data sources
@@ -105,7 +110,7 @@ US market only, by design: a niche the free data ecosystem covers well (official
 
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, PostgreSQL, Redis, ARQ, httpx, tenacity
 - **Analytics and ML:** pandas, NumPy, SciPy, scikit-learn, LightGBM, pandera, DuckDB, PyArrow, exchange_calendars
-- **AI:** FinBERT (PyTorch, with an ONNX export for torch-free deployment), Anthropic Claude API (tool use, structured output)
+- **AI:** FinBERT (PyTorch, with an ONNX export for torch-free deployment), Ollama with a local open model (tool calling, JSON-schema output), free to run
 - **Frontend:** React, TypeScript (strict), Vite, TanStack Query, lightweight-charts
 - **Quality:** pytest, hypothesis, testcontainers, respx, Playwright, Vitest, ruff, mypy `--strict`
 - **Ops:** Docker Compose, GitHub Actions, structlog, OpenTelemetry, Prometheus
@@ -131,7 +136,7 @@ Knowing when *not* to use a tool matters as much as knowing the tool.
 - [x] M3 Point-in-time features and macro ([feature catalog](docs/features.md))
 - [x] M4 Signals and walk-forward backtests ([results](docs/results/backtest.md), [model selection](docs/results/ml-research.md), [volatility](docs/results/volatility.md))
 - [x] M5 Risk and position sizing
-- [ ] M6 LLM explanations
+- [x] M6 API and LLM explanations ([grounding evaluation](docs/ml/grounding-eval.md))
 - [ ] M7 Frontend
 - [ ] M8 Load tests, measured results, final docs
 

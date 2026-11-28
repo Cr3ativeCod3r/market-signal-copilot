@@ -23,10 +23,13 @@ from copilot.pipelines.features import FeatureInputs, build_features
 from copilot.pipelines.signals import SignalConfig, generate_signals
 from copilot.ports.clock import Clock
 from copilot.repositories.dashboard import refresh_dashboard
+from copilot.repositories.outbox import Outbox
 
 log = structlog.get_logger()
 
 PIPELINE = "daily_derived"
+SIGNALS_UPDATED = "signals_updated"
+"""Outbox event: a new set of signals is visible on the dashboard."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,8 +62,10 @@ class DailyDerived:
                 ctx.state[f"signals-{session}"] = report.written
 
         async def dashboard_step(ctx: JobContext) -> None:
+            # One transaction: the event exists if and only if the new view committed.
             async with self.sessions() as s, s.begin():
                 await refresh_dashboard(s)
+                await Outbox(s).add(SIGNALS_UPDATED, {"as_of_date": day.isoformat()})
 
         try:
             return await JobRunner(self.sessions).run(

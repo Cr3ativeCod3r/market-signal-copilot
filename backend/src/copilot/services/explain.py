@@ -1,0 +1,248 @@
+"""The explain use case: the model gathers facts with tools, then explains them.
+
+Two phases, both streamed:
+
+1. **Gather.** The model sees the question and the four analysis tools
+   and calls what it needs, for up to ``max_tool_rounds`` turns. Each
+   call is reported as a ``ToolUsed`` event. If the model calls no tool
+   at all (small local models sometimes answer straight away), the
+   service runs ``get_signal`` and ``get_risk`` itself, so the answer is
+   still built on our data and not on the model's memory.
+2. **Answer.** With tools off, the model writes the explanation as JSON
+   in the ``Explanation`` schema. Its tokens stream as ``Token`` events.
+   The answer is validated; a rejected one gets one repair attempt with
+   the reason, then the request fails rather than show invalid output.
+
+The final ``Completed`` event carries the explanation and its grounding
+report: which numbers in it no tool returned. The service yields events
+and never raises a provider error, so the HTTP layer only has to encode
+them.
+"""
+
+import json
+import time
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from typing import Any
+
+import structlog
+
+from copilot.domain.grounding import GroundingReport, check_grounding
+from copilot.infra.metrics import EXPLAIN_OUTCOMES, EXPLAIN_TTFT
+from copilot.ports.errors import ProviderError, ProviderTimeout, ProviderUnavailable
+from copilot.ports.llm import (
+    AssistantTurn,
+    Conversation,
+    LLMProvider,
+    TextDelta,
+    ToolCall,
+    ToolResults,
+    UserMessage,
+)
+from copilot.services.analysis_tools import ToolContext, run_tool, tool_specs
+from copilot.services.explanation import Explanation, ExplanationRejected, parse_explanation
+
+log = structlog.get_logger()
+
+DISCLAIMER = "Educational and research use only. Not investment advice."
+
+SYSTEM_PROMPT = """\
+You explain trading signals for US stocks to a careful retail investor.
+Facts come only from tools: get_signal, get_risk, get_news, get_backtest.
+Rules:
+- Call the tools you need for the stock in question before answering.
+- Never compute, estimate or invent a number. Quote numbers exactly as a
+  tool returned them, or say the data is missing.
+- If signal_status is "stale", say how many sessions old the signal is.
+- Backtest results are after costs and next to a benchmark; if the
+  strategy trailed the benchmark, say so.
+- This is not investment advice; never tell the user to buy or sell."""
+
+ANSWER_PROMPT = """\
+Now write the explanation as JSON with the keys thesis, risks,
+invalidation and stance. Use only the tool results above and quote their
+numbers exactly; do no arithmetic. stance is "supports", "mixed" or
+"contradicts": whether the news and backtest support the signal."""
+
+FALLBACK_TOOLS = ("get_signal", "get_risk")
+
+
+@dataclass(frozen=True, slots=True)
+class Started:
+    symbol: str
+    model: str
+    signal_model: str
+    disclaimer: str = DISCLAIMER
+
+
+@dataclass(frozen=True, slots=True)
+class ToolUsed:
+    name: str
+    input: dict[str, Any]
+    ok: bool
+    error: str | None = None
+    by_service: bool = False
+    """True when the service called it because the model called nothing."""
+
+
+@dataclass(frozen=True, slots=True)
+class Token:
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class Retrying:
+    """The answer was rejected; tokens restart from scratch."""
+
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class Completed:
+    explanation: Explanation
+    grounding: GroundingReport
+    input_tokens: int
+    output_tokens: int
+
+
+@dataclass(frozen=True, slots=True)
+class Failed:
+    code: str
+    detail: str
+    retryable: bool
+
+
+ExplainEvent = Started | ToolUsed | Token | Retrying | Completed | Failed
+
+
+@dataclass(slots=True)
+class _Run:
+    conversation: Conversation
+    outputs: list[Any] = field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+    def count(self, turn: AssistantTurn) -> None:
+        self.input_tokens += turn.input_tokens
+        self.output_tokens += turn.output_tokens
+
+
+def user_prompt(symbol: str, question: str | None) -> str:
+    ask = question.strip() if question else "Why is the signal what it is, and what are the risks?"
+    return f"Stock: {symbol}\nQuestion: {ask}"
+
+
+def answer_text(explanation: Explanation) -> str:
+    """All the prose the user will read, for the grounding check."""
+    return "\n".join([explanation.thesis, *explanation.risks, *explanation.invalidation])
+
+
+class Explainer:
+    def __init__(self, llm: LLMProvider, *, max_tool_rounds: int) -> None:
+        self._llm = llm
+        self._max_tool_rounds = max_tool_rounds
+
+    async def explain(
+        self, ctx: ToolContext, symbol: str, question: str | None = None
+    ) -> AsyncIterator[ExplainEvent]:
+        started = time.perf_counter()
+        yield Started(symbol, self._llm.name, ctx.signal_model)
+        run = _Run(Conversation(SYSTEM_PROMPT).add(UserMessage(user_prompt(symbol, question))))
+        try:
+            async for event in self._gather(ctx, symbol, run):
+                yield event
+            async for event in self._answer(run, started):
+                yield event
+        except ProviderError as exc:
+            EXPLAIN_OUTCOMES.labels("failed").inc()
+            log.warning("explain_failed", symbol=symbol, error=str(exc))
+            code = "llm_timeout" if isinstance(exc, ProviderTimeout) else "llm_unavailable"
+            yield Failed(code, f"The language model failed: {exc.detail}", exc.transient)
+
+    async def _turn(self, conversation: Conversation, **kwargs: Any) -> AssistantTurn:
+        async for event in self._llm.stream(conversation, **kwargs):
+            if isinstance(event, AssistantTurn):
+                return event
+        raise ProviderUnavailable(self._llm.name, "stream ended without a turn")
+
+    async def _gather(
+        self, ctx: ToolContext, symbol: str, run: _Run
+    ) -> AsyncIterator[ExplainEvent]:
+        tools = tool_specs()
+        for _ in range(self._max_tool_rounds):
+            turn = await self._turn(run.conversation, tools=tools)
+            run.count(turn)
+            if not turn.tool_calls:
+                break
+            results = []
+            for call in turn.tool_calls:
+                outcome = await run_tool(ctx, call)
+                results.append(outcome.result)
+                if outcome.data is not None:
+                    run.outputs.append(outcome.data.model_dump(mode="json"))
+                error = outcome.result.content if outcome.result.is_error else None
+                yield ToolUsed(call.name, call.input, error is None, error)
+            run.conversation = run.conversation.add(turn, ToolResults(tuple(results)))
+        if run.outputs:
+            return
+        gathered = {}
+        for name in FALLBACK_TOOLS:
+            outcome = await run_tool(ctx, ToolCall(f"service_{name}", name, {"symbol": symbol}))
+            error = outcome.result.content if outcome.result.is_error else None
+            yield ToolUsed(name, {"symbol": symbol}, error is None, error, by_service=True)
+            if outcome.data is not None:
+                data = outcome.data.model_dump(mode="json")
+                run.outputs.append(data)
+                gathered[name] = data
+        if gathered:
+            facts = json.dumps(gathered, indent=1)
+            run.conversation = run.conversation.add(
+                UserMessage(f"Tool results gathered for you:\n{facts}")
+            )
+
+    async def _answer(self, run: _Run, started: float) -> AsyncIterator[ExplainEvent]:
+        conversation = run.conversation.add(UserMessage(ANSWER_PROMPT))
+        schema = Explanation.json_schema()
+        first_token = True
+        for attempt in range(2):
+            turn: AssistantTurn | None = None
+            async for event in self._llm.stream(conversation, tools=[], output_schema=schema):
+                if isinstance(event, TextDelta):
+                    if first_token:
+                        EXPLAIN_TTFT.observe(time.perf_counter() - started)
+                        first_token = False
+                    yield Token(event.text)
+                else:
+                    turn = event
+            if turn is None:
+                raise ProviderUnavailable(self._llm.name, "stream ended without a turn")
+            run.count(turn)
+            try:
+                explanation = parse_explanation(turn.text)
+            except ExplanationRejected as exc:
+                log.info("explanation_rejected", attempt=attempt, reason=exc.reason)
+                if attempt == 1:
+                    EXPLAIN_OUTCOMES.labels("rejected").inc()
+                    yield Failed("invalid_output", f"The answer was malformed: {exc.reason}", True)
+                    return
+                yield Retrying(exc.reason)
+                conversation = conversation.add(
+                    turn,
+                    UserMessage(
+                        f"That answer was rejected: {exc.reason}. "
+                        "Reply again with only the JSON object."
+                    ),
+                )
+                continue
+            grounding = check_grounding(answer_text(explanation), run.outputs)
+            EXPLAIN_OUTCOMES.labels("grounded" if grounding.grounded else "ungrounded").inc()
+            log.info(
+                "explain_completed",
+                grounded=grounding.grounded,
+                ungrounded=list(grounding.ungrounded),
+                input_tokens=run.input_tokens,
+                output_tokens=run.output_tokens,
+                seconds=round(time.perf_counter() - started, 2),
+            )
+            yield Completed(explanation, grounding, run.input_tokens, run.output_tokens)
+            return

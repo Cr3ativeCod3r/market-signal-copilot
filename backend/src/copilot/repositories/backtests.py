@@ -35,6 +35,24 @@ class BacktestRepository:
         ).first()
         return StoredRun(**row._mapping) if row else None
 
+    async def get(self, run_id: int) -> StoredRun | None:
+        row = (
+            await self._session.execute(select(backtest_runs).where(backtest_runs.c.id == run_id))
+        ).first()
+        return StoredRun(**row._mapping) if row else None
+
+    async def latest(self, strategy: str) -> StoredRun | None:
+        """The most recently stored run of ``strategy``."""
+        row = (
+            await self._session.execute(
+                select(backtest_runs)
+                .where(backtest_runs.c.config["strategy"].astext == strategy)
+                .order_by(backtest_runs.c.created_at.desc(), backtest_runs.c.id.desc())
+                .limit(1)
+            )
+        ).first()
+        return StoredRun(**row._mapping) if row else None
+
     async def add(
         self,
         *,

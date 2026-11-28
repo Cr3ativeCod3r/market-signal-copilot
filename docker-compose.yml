@@ -31,6 +31,7 @@ services:
     environment:
       COPILOT_DATABASE_URL: postgresql+asyncpg://copilot:copilot@postgres:5432/copilot
       COPILOT_REDIS_URL: redis://redis:6379/0
+      COPILOT_LLM_BASE_URL: http://host.docker.internal:11434  # Ollama runs on the host
     ports: ["8000:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]

@@ -4,7 +4,7 @@ Always-on context for Claude Code in this repository. Read it at the start of ev
 
 ## 1. What this project is
 
-**Market Signal Copilot**: an AI-assisted signal and risk engine for **US-listed stocks only** (NYSE/Nasdaq, S&P 500 universe, USD, NYSE calendar). Non-US markets are out of scope by design. Don't add other exchanges, currencies or FX logic. It tells the user *what* to look at, *when*, *how much* (position sizing) and *with what risk*. Signals combine technical features, news sentiment (FinBERT) and macro context, validated by walk-forward backtests, and are explained by an LLM (Claude, tool use).
+**Market Signal Copilot**: an AI-assisted signal and risk engine for **US-listed stocks only** (NYSE/Nasdaq, S&P 500 universe, USD, NYSE calendar). Non-US markets are out of scope by design. Don't add other exchanges, currencies or FX logic. It tells the user *what* to look at, *when*, *how much* (position sizing) and *with what risk*. Signals combine technical features, news sentiment (FinBERT) and macro context, validated by walk-forward backtests, and are explained by a local LLM (Ollama, tool use; free, no paid API).
 
 **Why it exists:** a portfolio/CV project for **mid/senior full-stack Python** roles. It must demonstrate architecture, testing, error handling, documentation and deliberate technical decisions (system design), not feature count. Scope is about **100 commits**. It is explicitly **inspired by *Designing Data-Intensive Applications* (2nd ed.)**.
 
@@ -46,7 +46,7 @@ It is an educational/research tool. It is **not investment advice**, and the UI 
 
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async) + Alembic, PostgreSQL, Redis, ARQ worker, httpx, tenacity, structlog, OpenTelemetry, Prometheus client.
 - **Analytics/ML:** pandas, numpy, scipy, statsmodels, scikit-learn, LightGBM, pandera, PyPortfolioOpt, DuckDB + pyarrow (Parquet snapshots), exchange_calendars.
-- **AI:** transformers + FinBERT (PyTorch by default: ONNX was ~3x slower on Apple Silicon, see `docs/perf/finbert.md`; ONNX export kept for torch-free images), Anthropic SDK (latest Claude models), sentence-transformers + pgvector (optional).
+- **AI:** transformers + FinBERT (PyTorch by default: ONNX was ~3x slower on Apple Silicon, see `docs/perf/finbert.md`; ONNX export kept for torch-free images), Ollama (local open model with tool calling, e.g. `qwen3:4b`; no paid LLM API, the project must run for free), sentence-transformers + pgvector (optional).
 - **Frontend:** React + TypeScript (strict) + Vite, TanStack Query, lightweight-charts, Recharts, typed client generated from OpenAPI (`openapi-typescript`).
 - **Infra:** Docker Compose, GitHub Actions, pydantic-settings + `.env`.
 - Auth, if added: PyJWT + pwdlib (argon2). Never python-jose or passlib.
@@ -116,28 +116,26 @@ Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / 
 - [x] M3 Features + macro
 - [x] M4 Signals + backtest
 - [x] M5 Risk & sizing
-- [ ] M6 AI explain
+- [x] M6 AI explain
 - [ ] M7 Frontend
 - [ ] M8 Wrap-up
 
 Update this list when a milestone is finished.
 
-### Work in progress (branch `m5-risk`, 2026-11-28)
+### Work in progress (branch `m6-api-llm`, 2026-11-28)
 
-M4 closed: model selection run 2 selected no return model, return holdout
-(2023+) deliberately unopened, ADR-020 (forecast risk, not returns).
-M5 done: `copilot/risk/` (VaR/CVaR, vol targeting, capped Kelly, ATR stops,
-portfolio constraints) and `signals@2` with risk on every signal (migration
-0017, CHECK `signals_carry_risk`). Local DB migrated to 0017.
+M6 done: REST API (tickers, signals, backtests, watchlists), `/v1/explain`
+over SSE with a free local LLM (Ollama, `qwen3:4b`, no paid API by user
+decision), analysis tools, structured output, grounding check, load
+shedding, outbox + `/v1/events`, nightly data quality audit. ADR-014 and
+ADR-018. Local DB migrated to 0022.
 
-Fixed after the first real run: the signal job scored non-members (ETFs,
-reused tickers), now only point-in-time index members (479 on 2025-11-24, all
-with a sector). `lgbm@1` gives every member the base rate (0.476) because its
-calibration-slice rank IC is negative (-0.085); the job logs
-`signals_model_uninformative`. That is the honest output, not a bug.
+Local data is old: signals end 2025-11-24 (253 sessions stale), only
+AAPL/MSFT/SPY have bars near today. Rerun ingestion and the signal job
+before any demo.
 
-Next: PRs for `m4-ml-quality` (3 docs commits) and `m5-risk` into `main`,
-then M6.
+Next: PRs for `m4-ml-quality`, `m5-risk` and `m6-api-llm` into `main`,
+then M7.
 
 Free-tier facts learned: Finnhub free news covers only the trailing year;
 FRED caps 2,000 vintage dates per request; Tiingo also caps 500 symbols/month.

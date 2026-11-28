@@ -56,3 +56,19 @@ class MetricsMiddleware:
             HTTP_LATENCY.labels(scope["method"], template, str(status)).observe(
                 time.perf_counter() - start
             )
+
+
+EXPLAIN_TTFT = Histogram(
+    "explain_time_to_first_token_seconds",
+    "Time from an /explain request to the first answer token (SLO: p95 < 2 s)",
+    buckets=(0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0, 40.0, 60.0),
+)
+EXPLAIN_OUTCOMES = Counter(
+    "explain_outcomes_total",
+    "Finished /explain requests: completed (grounded or not), failed, shed",
+    ["outcome"],
+)
+EXPLAIN_IN_FLIGHT = Gauge("explain_in_flight", "Explanations being generated now")
+DATA_QUALITY_ISSUES = Counter(
+    "data_quality_issues_total", "Findings of the nightly data quality audit", ["check"]
+)

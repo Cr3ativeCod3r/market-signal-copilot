@@ -23,6 +23,19 @@ class NyseCalendar:
     def __init__(self) -> None:
         self._cal = _xnys()
 
+    @property
+    def first_session(self) -> date:
+        return pd.Timestamp(self._cal.first_session).date()
+
+    @property
+    def last_session(self) -> date:
+        """The last session the calendar knows (about a year ahead)."""
+        return pd.Timestamp(self._cal.last_session).date()
+
+    def clamp(self, day: date) -> date:
+        """``day`` moved into the calendar's range, so range queries never fail on it."""
+        return min(max(day, self.first_session), self.last_session)
+
     def is_session(self, day: date) -> bool:
         return bool(self._cal.is_session(pd.Timestamp(day)))
 

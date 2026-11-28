@@ -16,6 +16,7 @@ from copilot.jobs.runner import RunOutcome
 from copilot.pipelines.features import FeatureInputs, build_features
 from copilot.pipelines.signals import SignalConfig, generate_signals
 from copilot.repositories.instruments import InstrumentRepository
+from copilot.repositories.outbox import Outbox
 from copilot.services.derived import DailyDerived
 from tests.integration.seed import MODEL, reset_macro, seed_bars, seed_instruments
 
@@ -126,10 +127,18 @@ async def test_daily_job_runs_once_per_session(engine: AsyncEngine, redis: Redis
         CONFIG,
     )
 
+    async with sessions() as s:
+        before = await Outbox(s).last_id()
+
     first = await job.run(SYMBOLS)
     second = await job.run(SYMBOLS)
 
     assert (first, second) == (RunOutcome.SUCCEEDED, RunOutcome.SKIPPED)
+    async with sessions() as s:
+        events = await Outbox(s).after(before, 10)
+    assert [(e.event_type, e.payload) for e in events] == [
+        ("signals_updated", {"as_of_date": "2025-03-28"})
+    ]  # one per published session, written with the refreshed view
 
 
 async def test_only_index_members_of_the_day_get_signals(engine: AsyncEngine) -> None:

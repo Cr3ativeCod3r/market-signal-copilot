@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import date, datetime
 
 import pandas as pd
-from sqlalchemy import case, select
+from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -59,3 +59,15 @@ class PriceReader:
         for col in ("open", "high", "low", "close", "adj_close"):
             frame[col] = frame[col].astype(float)
         return frame.sort_values(["symbol", "bar_date"]).reset_index(drop=True)
+
+    async def latest_bar_date(self, symbol: str, as_of: datetime) -> date | None:
+        """Session of the newest bar for ``symbol`` known at ``as_of``."""
+        if as_of.tzinfo is None:
+            raise ValueError("as_of must be timezone-aware")
+        stmt = (
+            select(func.max(price_bars.c.bar_date))
+            .join(instruments, instruments.c.id == price_bars.c.instrument_id)
+            .where(instruments.c.symbol == symbol, price_bars.c.known_at <= as_of)
+        )
+        latest: date | None = (await self._session.execute(stmt)).scalar_one_or_none()
+        return latest

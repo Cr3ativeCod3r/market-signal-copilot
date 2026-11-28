@@ -38,7 +38,59 @@ class Settings(BaseSettings):
     finnhub_api_key: SecretStr | None = None
     marketaux_api_key: SecretStr | None = None
     fred_api_key: SecretStr | None = None
-    anthropic_api_key: SecretStr | None = None
+    llm_base_url: str = Field(
+        default="http://localhost:11434",
+        description="Ollama server for /explain. In Docker: http://host.docker.internal:11434.",
+    )
+    llm_model: str = Field(
+        default="qwen3:4b", description="Ollama model for /explain; must support tool calling."
+    )
+    llm_think: bool | None = Field(
+        default=False,
+        description="Thinking mode for models that have one; None keeps the model's default.",
+    )
+    llm_max_tokens: int = Field(default=2_048, description="Output cap per model turn.")
+    llm_context_tokens: int = Field(
+        default=16_384,
+        description="Context window. Ollama's small default silently truncates long prompts.",
+    )
+    llm_temperature: float = Field(default=0.0, description="0 keeps explanations repeatable.")
+    llm_timeout_seconds: float = Field(
+        default=120.0, description="Read timeout between streamed chunks; covers a cold load."
+    )
+    explain_signal_model: str = Field(
+        default="baseline@1", description="Signal model whose output /explain describes."
+    )
+    explain_news_days: int = Field(default=7, description="Default news look-back for get_news.")
+    explain_max_tool_rounds: int = Field(
+        default=4, description="Model turns that may call tools before it must answer."
+    )
+    explain_max_concurrency: int = Field(
+        default=2, description="Explanations generated at once; more get 503 (load shedding)."
+    )
+    explain_retry_after_seconds: int = Field(
+        default=20, description="Retry-After sent with a shed /explain request."
+    )
+    audit_window_sessions: int = Field(default=20, description="Sessions the data audit checks.")
+    audit_sample_size: int = Field(
+        default=10, description="Symbols re-fetched from a second provider per audit."
+    )
+    audit_divergence_threshold: float = Field(
+        default=0.005, description="Close gap between sources that counts as an issue (0.5%)."
+    )
+    audit_max_daily_move: float = Field(
+        default=0.4, description="Adjusted daily move flagged as a likely split or bad print."
+    )
+    events_poll_seconds: float = Field(
+        default=2.0, description="How often an /v1/events stream checks the outbox."
+    )
+    events_max_stream_seconds: float = Field(
+        default=300.0,
+        description="Stream lifetime; clients reconnect with Last-Event-ID and miss nothing.",
+    )
+    explain_max_headlines: int = Field(
+        default=10, description="Most headlines get_news hands the model, to bound its prompt."
+    )
     model_dir: str = Field(default="data/models", description="Exported ML models (gitignored).")
     rate_limits: dict[str, list[tuple[int, float]]] = Field(
         default={
@@ -66,6 +118,17 @@ class Settings(BaseSettings):
         default=["VIXCLS", "T10Y2Y", "DFF"],
         description="FRED series for the macro regime: VIX close, 10Y-2Y spread, Fed funds.",
     )
+    api_max_bar_sessions: int = Field(
+        default=2_600,
+        description="Most bars one request may return (about 10 years), to bound response size.",
+    )
+    api_page_size_max: int = Field(default=200, description="Largest page a list endpoint returns.")
+    watchlist_max_symbols: int = Field(default=100, description="Largest watchlist allowed.")
+    backtest_claim_timeout_seconds: int = Field(
+        default=2 * 3600,
+        description="A running backtest request silent this long is reclaimed.",
+    )
+    backtest_max_attempts: int = Field(default=3, description="Claims before giving a request up.")
     contact_user_agent: str = Field(
         default="market-signal-copilot/0.1",
         description=(

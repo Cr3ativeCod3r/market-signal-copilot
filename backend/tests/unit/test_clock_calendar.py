@@ -71,3 +71,10 @@ def test_sessions_skip_holidays() -> None:
 )
 def test_last_closed_session(now: datetime, expected: date) -> None:
     assert cal.last_closed_session(now) == expected
+
+
+def test_clamp_keeps_dates_inside_the_calendar() -> None:
+    cal = NyseCalendar()
+    assert cal.clamp(date(1990, 1, 1)) == cal.first_session
+    assert cal.clamp(date(2999, 1, 1)) == cal.last_session
+    assert cal.clamp(date(2025, 3, 28)) == date(2025, 3, 28)

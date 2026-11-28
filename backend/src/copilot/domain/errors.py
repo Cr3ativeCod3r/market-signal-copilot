@@ -29,6 +29,10 @@ class PreconditionFailedError(DomainError):
     """An optimistic-concurrency precondition (If-Match) no longer holds."""
 
 
+class PreconditionRequiredError(DomainError):
+    """An update came without the If-Match header it must carry."""
+
+
 class OverloadedError(DomainError):
     """The service is shedding load. The client should retry later."""
 
