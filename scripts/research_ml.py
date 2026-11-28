@@ -114,7 +114,8 @@ def main() -> None:
         "**Run 2.** [Run 1](ml-research-run1.md) computed the rank IC t-stat over every "
         "session. With a 21-session label, adjacent sessions share 20 days of returns, so "
         "that overstated the significance of the 21-session variants and biased the "
-        "selection rule toward them. The t-stat now uses sessions one horizon apart. The "
+        "selection rule toward them. Rank IC (mean and t-stat) now uses sessions one "
+        "horizon apart. The "
         "metric was corrected before the holdout was opened; the variants are unchanged.",
         "",
         f"- Snapshot `{snapshot.snapshot_id}`: {features['symbol'].nunique()} stocks, "
@@ -130,7 +131,11 @@ def main() -> None:
         *HEADER,
         *(row(n, m) for n, m in results.items()),
         "",
-        f"Selected: **{chosen}**." if chosen else "No variant passed the IC threshold.",
+        f"Selected: **{chosen}**."
+        if chosen
+        else "**No variant passed the IC threshold, so no return model is selected.** "
+        "The protocol opens the holdout only for a selected variant, so it stays "
+        "unopened and remains clean for any future trial.",
         "",
     ]
     OUT.parent.mkdir(parents=True, exist_ok=True)

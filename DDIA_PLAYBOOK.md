@@ -57,6 +57,7 @@ Priorities: **P1** = core, must have. **P2** = strong addition, do it if the pla
 | 17 | Unreliable clocks: UTC, monotonic clock, exchange calendar | 9 / 358–366 | P1 | M1 | (in 006) |
 | 18 | Randomized / property-based testing + fault injection | 9 / 384 | P1 | whole project | 017 |
 | 19 | Doing the right thing: predictions, accountability, feedback loops | 14 / 586–588 | P1 | M8 | 018 |
+| 19b | Forecast risk, not returns: honest model selection, holdout once (extends idea 19) | 14 / 586–588; 13 / 571–579 | P1 | M4 | 020 |
 | 20 | Replication, sharding, consensus, Kafka | 6, 7, 10, 12 | **P3** | — | 002 |
 
 ---
@@ -387,7 +388,7 @@ The canonical template lives in `.claude/skills/adr-writer/SKILL.md`. Use that s
 | M1 Ingestion | 4, 5, 6 (bitemporal model), 7 (append-only), 8 (upserts), 11, 12, 15 (indexes), 16 (constraints, quarantine) | 004, 005, 006, 007, 008, 011, 012, 015, 016 |
 | M2 News + sentiment | 6 (`published_at` vs `known_at`), 8 (dedup via `url_hash`), 1 (sentiment as derived data with `model_version`) | — |
 | M3 Features + macro | 6 (`as_of()` + hypothesis test), 17 (exchange calendar), FRED vintages | 019 |
-| M4 Signals + backtest | 9 (Parquet snapshot, determinism), 15 (DuckDB), 7 (views) | 009 |
+| M4 Signals + backtest | 9 (Parquet snapshot, determinism), 15 (DuckDB), 7 (views), 19b (research protocol, pivot to risk) | 009, 020 |
 | M5 Risk & sizing | 18 (risk invariants in hypothesis) | — |
 | M6 AI explain | 5 (load shedding on `/explain`), 3 (TTFT SLO), 19 (grounding), 14 (outbox) | 014, 018 |
 | M7 Frontend | 8 (Idempotency-Key), 13 (ETag/If-Match), 14 (SSE → invalidate), 16 (staleness badge), 10 (OpenAPI types, oasdiff) | 013 |

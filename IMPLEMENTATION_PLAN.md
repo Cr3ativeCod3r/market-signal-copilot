@@ -143,8 +143,8 @@ docker-compose.yml · Makefile · .github/workflows/
 | ID | Build | Tests | Commit subject |
 |---|---|---|---|
 | 5.01 | Historical VaR / CVaR | hypothesis: VaR monotonic in confidence | `feat(risk): add var and cvar` |
-| 5.02 | Volatility-targeting position size | size shrinks as vol rises | `feat(risk): add volatility targeting` |
-| 5.03 | Fractional Kelly from calibrated probability, hard cap | hypothesis: size ≤ cap, never negative | `feat(risk): add capped kelly sizing` |
+| 5.02 | Volatility-targeting position size from the `lgbm-vol@1` forecast, EWMA fallback when missing (ADR-020) | size shrinks as forecast vol rises; fallback used when the forecast is absent | `feat(risk): add volatility targeting` |
+| 5.03 | Fractional Kelly from calibrated probability, hard cap (the return edge is unproven, see `docs/results/ml-research.md`, so the fraction and cap stay conservative) | hypothesis: size ≤ cap, never negative | `feat(risk): add capped kelly sizing` |
 | 5.04 | ATR-based stop + expected drawdown | known-value tests | `feat(risk): add atr stops` |
 | 5.05 | Portfolio constraints: sector exposure cap, weights ≤ 1 | hypothesis: constraints always hold | `feat(risk): enforce portfolio constraints` |
 | 5.06 | Attach size and risk to every signal | integration: no signal without risk | `feat(pipelines): attach risk to signals` |

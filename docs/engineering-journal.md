@@ -75,7 +75,13 @@ happened.
   significantly better than the naive forecast (Diebold-Mariano t 2.1) but not
   than EWMA (t 0.6), and EWMA still wins on QLIKE in the 2015-2022 window
   ([docs/results/volatility.md](results/volatility.md)).
-- **In progress:** the return-model comparison on the 2015-2022 window is being
-  rerun after a fix to the IC t-stat ([run 1](results/ml-research-run1.md)
-  overstated significance for 21-session variants). The pivot decision
-  (ADR-020) will be recorded once that run and the one-time holdout are done.
+- **Return models, rerun** after a fix to the IC t-stat. [Run 1](results/ml-research-run1.md)
+  counted overlapping 21-session labels as independent, so it overstated
+  significance and picked `lgbm-ranked-21d` (t 2.5). The fix landed before the
+  holdout was opened. In [run 2](results/ml-research.md) none of the six
+  variants reached t > 2 (best 1.1), so the rule fixed in advance selected
+  nothing and the 2023+ holdout stays unopened. The best-looking variant
+  (information ratio 0.39 on 2015-2022) has an IC indistinguishable from noise.
+- **Decided:** the ML in this project forecasts volatility for position sizing,
+  with EWMA as fallback and benchmark; return signals stay as labeled ranking
+  inputs ([ADR-020](adr/020-forecast-risk-not-returns.md)).
