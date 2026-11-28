@@ -12,7 +12,7 @@ from copilot import __version__
 from copilot.api import health
 from copilot.api.health import ReadinessCheck
 from copilot.api.problems import install_problem_handlers
-from copilot.api.v1 import tickers
+from copilot.api.v1 import signals, tickers
 from copilot.domain.calendar import NyseCalendar
 from copilot.infra.clock import SystemClock
 from copilot.infra.db import create_engine, create_session_factory, database_check
@@ -68,6 +68,7 @@ def create_app(
     install_problem_handlers(app)
     app.include_router(health.router)
     app.include_router(tickers.router)
+    app.include_router(signals.router)
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics() -> Response:

@@ -225,3 +225,41 @@ signals = Table(
     Column("drawdown_at_stop", Float),
     schema="derived",
 )
+
+
+# Read models (materialized views), in their own MetaData so nothing ever
+# tries to create them as tables. Their DDL lives in the migrations.
+views = MetaData()
+
+signal_dashboard = Table(
+    "signal_dashboard",
+    views,
+    Column("instrument_id", Integer),
+    Column("symbol", Text),
+    Column("name", Text),
+    Column("sector", Text),
+    Column("as_of_date", Date),
+    Column("model_version", Text),
+    Column("direction", Text),
+    Column("score", Float),
+    Column("prob", Float),
+    Column("incomplete", Boolean),
+    Column("last_bar_date", Date),
+    Column("last_close", Numeric(18, 6)),
+    Column("mom_12_1", Float),
+    Column("rsi_14", Float),
+    Column("vol_21d", Float),
+    Column("sentiment", Float),
+    Column("weight", Float),
+    Column("vol_forecast", Float),
+    Column("vol_source", Text),
+    Column("var_confidence", Float),
+    Column("var", Float),
+    Column("cvar", Float),
+    Column("stop_price", Float),
+    Column("stop_distance", Float),
+    Column("drawdown_at_stop", Float),
+    Column("knowledge_cutoff", DateTime(timezone=True)),
+    Column("computed_at", DateTime(timezone=True)),
+    schema="derived",
+)

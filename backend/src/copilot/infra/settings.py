@@ -70,6 +70,7 @@ class Settings(BaseSettings):
         default=2_600,
         description="Most bars one request may return (about 10 years), to bound response size.",
     )
+    api_page_size_max: int = Field(default=200, description="Largest page a list endpoint returns.")
     contact_user_agent: str = Field(
         default="market-signal-copilot/0.1",
         description=(
