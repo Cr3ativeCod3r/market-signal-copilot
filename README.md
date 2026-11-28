@@ -1,12 +1,20 @@
 # market-signal-copilot
 
-An AI-assisted signal and risk engine for US stocks that suggests what to watch, when, how much, and at what risk.
+A risk and position-sizing engine for US stocks: it forecasts volatility, sizes positions, and reports honestly which signals work and which don't.
 
 > **Built on the ideas of [*Designing Data-Intensive Applications*](https://dataintensive.net/) (2nd ed., Kleppmann & Riccomini).**
 > Every major design decision in this project traces back to a specific chapter of the book. Each one is recorded in an Architecture Decision Record together with the alternatives considered and the evidence (test, metric or script) that it works. The full mapping lives in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
 
 > [!NOTE]
-> **Status: in development (M0–M4 of M8 done).** Built and tested: resilient ingestion of prices, news, SEC 8-K events and FRED macro vintages into a bitemporal store, FinBERT sentiment, a point-in-time feature store, daily signals (rule-based baseline and calibrated LightGBM) and reproducible walk-forward backtests. Risk sizing, the API and the UI are still planned (see [Roadmap](#roadmap)).
+> **Status: in development (M0–M4 of M8 done).** Built and tested: resilient ingestion of prices, news, SEC 8-K events and FRED macro vintages into a bitemporal store, FinBERT sentiment, a point-in-time feature store, daily signals (rule-based baseline and calibrated LightGBM), a volatility forecasting model and reproducible walk-forward backtests. Risk sizing, the API and the UI are still planned (see [Roadmap](#roadmap)).
+
+## How this project evolved
+
+The plan was to predict which stocks beat the market. The measurements said otherwise, so the project changed course. Each turn is written up in the [engineering journal](docs/engineering-journal.md) with the numbers that caused it:
+
+- **The return model lost to a simple rule and to SPY** (9.6% vs 12.1% vs 13.4% a year, after costs). A leakage control test showed the harness was sound, so the result was real ([backtest](docs/results/backtest.md)).
+- **A selection protocol fixed in advance found no return model worth keeping.** Six variants, every one recorded; none had a rank IC distinguishable from noise (best t-stat 1.1), so none was selected and the 2023+ holdout was never opened ([model selection](docs/results/ml-research.md)). An earlier run that had picked one was traced to an overstated t-stat and fixed before the holdout ([run 1](docs/results/ml-research-run1.md)).
+- **Volatility can be forecast, so ML now forecasts risk.** On 1.18M out-of-sample forecasts the model's QLIKE is 0.515, against 0.737 for trailing volatility and 0.638 for EWMA. It beats trailing volatility significantly but is statistically tied with EWMA, which stays as fallback and benchmark ([results](docs/results/volatility.md), [ADR-020](docs/adr/020-forecast-risk-not-returns.md)).
 
 ## How DDIA shapes the design
 
@@ -25,6 +33,7 @@ The core thesis: **raw market data is an immutable, bitemporal system of record.
 | Batch: immutable inputs, deterministic outputs (ch. 11) | Backtests that can't be reproduced | Backtest = pure function of a content-addressed Parquet snapshot, config, code version and seed. Results cached by that key, never overwritten | [009](docs/adr/009-deterministic-batch.md) |
 | Materialized views (ch. 12) | The signals screen needs one fast read, not five joins | `derived.signal_dashboard`, refreshed `CONCURRENTLY` after each signal run | — |
 | Encoding and evolution (ch. 5) | Data outlives code. Provider formats change | Raw payloads stored with a parser version, additive-only `/v1` API, expand/contract migrations, OpenAPI contract check in CI | [010](docs/adr/010-schema-evolution.md) |
+| Accountability for predictions (ch. 14) | A backtest tuned until it looks good is noise reported as skill | Model selection rule fixed in advance, every trial recorded, holdout opened once. ML forecasts volatility, where it measurably works, instead of returns | [020](docs/adr/020-forecast-risk-not-returns.md) |
 | Timeliness vs integrity (ch. 13) | Free data is late or wrong sometimes | Integrity enforced by DB constraints and quarantine. Staleness shown explicitly in the UI. Nightly reconciliation audit | [016](docs/adr/016-integrity-and-quarantine.md) |
 
 Ten more ideas, the evidence required for each, and the milestone where it lands are in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
@@ -35,6 +44,7 @@ Implemented so far:
 
 - **Daily signals** per stock: a momentum + sentiment baseline and a calibrated LightGBM probability of beating SPY over 5 sessions, each traceable to the exact feature row it came from.
 - **Walk-forward backtests** with transaction costs, always next to buy-and-hold SPY. [Measured results](docs/results/backtest.md): on 50 large caps (2015–2025, after costs) LightGBM returned 9.6% a year, the baseline 12.1%, SPY 13.4%. Neither beats the benchmark, and the report says so.
+- **Volatility forecasts** per stock over the next 21 sessions (LightGBM on log volatility), always reported next to trailing and EWMA volatility ([results](docs/results/volatility.md)). This is the input for position sizing in M5.
 
 Still planned:
 
@@ -119,7 +129,7 @@ Knowing when *not* to use a tool matters as much as knowing the tool.
 - [x] M1 Ingestion: providers, rate limiting, fallback, bitemporal storage
 - [x] M2 News, SEC 8-K events and FinBERT sentiment ([evaluation](docs/ml/finbert-eval.md), [benchmark](docs/perf/finbert.md))
 - [x] M3 Point-in-time features and macro ([feature catalog](docs/features.md))
-- [x] M4 Signals and walk-forward backtests ([results](docs/results/backtest.md))
+- [x] M4 Signals and walk-forward backtests ([results](docs/results/backtest.md), [model selection](docs/results/ml-research.md), [volatility](docs/results/volatility.md))
 - [ ] M5 Risk and position sizing
 - [ ] M6 LLM explanations
 - [ ] M7 Frontend
