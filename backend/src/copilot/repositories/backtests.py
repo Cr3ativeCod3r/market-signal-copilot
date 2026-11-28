@@ -35,6 +35,12 @@ class BacktestRepository:
         ).first()
         return StoredRun(**row._mapping) if row else None
 
+    async def get(self, run_id: int) -> StoredRun | None:
+        row = (
+            await self._session.execute(select(backtest_runs).where(backtest_runs.c.id == run_id))
+        ).first()
+        return StoredRun(**row._mapping) if row else None
+
     async def add(
         self,
         *,

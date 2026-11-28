@@ -15,9 +15,9 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from copilot.backtest.run import CODE_VERSION, BacktestConfig, cache_key
-from copilot.domain.errors import InvalidRequestError
+from copilot.domain.errors import InvalidRequestError, NotFoundError
 from copilot.repositories.backtest_requests import BacktestRequestRepository, StoredRequest
-from copilot.repositories.backtests import BacktestRepository
+from copilot.repositories.backtests import BacktestRepository, StoredRun
 from copilot.services.backtests import run_or_get
 from copilot.snapshots.store import snapshot_exists
 
@@ -123,3 +123,69 @@ async def run_next(
         finished = await repo.get(claimed.id)
     bound.info("backtest_request_succeeded", run_id=outcome.run.id, cached=outcome.cached)
     return finished
+
+
+@dataclass(frozen=True, slots=True)
+class RequestView:
+    request: StoredRequest
+    run: StoredRun | None
+    """The stored result, once the request succeeded."""
+
+
+async def get_request(session: AsyncSession, request_id: int) -> RequestView:
+    """A request and, when it succeeded, its run.
+
+    Raises:
+        NotFoundError: no such request.
+    """
+    request = await BacktestRequestRepository(session).get(request_id)
+    if request is None:
+        raise NotFoundError(f"Backtest {request_id} does not exist.")
+    run = (
+        await BacktestRepository(session).get(request.backtest_run_id)
+        if request.backtest_run_id is not None
+        else None
+    )
+    return RequestView(request, run)
+
+
+COMPARED = ("cagr", "sharpe", "sortino", "max_drawdown", "volatility", "avg_turnover")
+
+
+@dataclass(frozen=True, slots=True)
+class Comparison:
+    a: RequestView
+    b: RequestView
+    same_snapshot: bool
+    """Different snapshots cover different stocks or periods: compare with care."""
+    difference: dict[str, float]
+    """b minus a, after costs, for the headline metrics both runs report."""
+
+
+async def compare(session: AsyncSession, a_id: int, b_id: int) -> Comparison:
+    """Two finished runs side by side.
+
+    Raises:
+        NotFoundError: either request does not exist.
+        InvalidRequestError: either request has not succeeded.
+    """
+    a, b = await get_request(session, a_id), await get_request(session, b_id)
+    run_a, run_b = _finished(a), _finished(b)
+    ma, mb = run_a.metrics, run_b.metrics
+    difference = {
+        name: round(float(mb["strategy"][name]) - float(ma["strategy"][name]), 6)
+        for name in COMPARED
+        if name in ma["strategy"] and name in mb["strategy"]
+    }
+    for name in ("excess_cagr", "information_ratio"):
+        if name in ma and name in mb:
+            difference[name] = round(float(mb[name]) - float(ma[name]), 6)
+    return Comparison(a, b, run_a.snapshot_id == run_b.snapshot_id, difference)
+
+
+def _finished(view: RequestView) -> StoredRun:
+    if view.run is None:
+        raise InvalidRequestError(
+            f"Backtest {view.request.id} is {view.request.status}, not succeeded."
+        )
+    return view.run

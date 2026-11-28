@@ -172,3 +172,56 @@ async def test_a_failing_run_is_recorded(
     assert failed.status == "failed"
     assert failed.error is not None
     assert "disk full" in failed.error
+
+
+async def test_read_and_compare_backtests(
+    engine: AsyncEngine,
+    tmp_path: Path,
+    api_factory,
+    empty_queue: None,  # type: ignore[no-untyped-def]
+) -> None:
+    snapshot = synthetic_snapshot(tmp_path)
+    sessions = create_session_factory(engine)
+    ids = []
+    for strategy in ("baseline", "lgbm"):
+        config = BacktestConfig(strategy=strategy, min_train_sessions=300, test_size=100, top_n=5)
+        async with sessions() as s:
+            submitted = await submit(
+                s, tmp_path, idempotency_key=key(), snapshot_id=snapshot.snapshot_id,
+                config=config, seed=21,
+            )  # fmt: skip
+        ids.append(submitted.request.id)
+    async with sessions() as s:
+        queued = await submit(
+            s, tmp_path, idempotency_key=key(), snapshot_id=snapshot.snapshot_id,
+            config=SMALL, seed=22,
+        )  # fmt: skip
+    await run_next(sessions, tmp_path, stale_after_seconds=3600, max_attempts=3)
+    await run_next(sessions, tmp_path, stale_after_seconds=3600, max_attempts=3)
+
+    app = api_factory(NOW, snapshot_dir=str(tmp_path))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+        detail = await c.get(f"/v1/backtests/{ids[0]}")
+        pending = await c.get(f"/v1/backtests/{queued.request.id}")
+        compared = await c.get("/v1/backtests/compare", params={"a": ids[0], "b": ids[1]})
+        unfinished = await c.get(
+            "/v1/backtests/compare", params={"a": ids[0], "b": queued.request.id}
+        )
+        missing = await c.get("/v1/backtests/999999999")
+
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["status"] == "succeeded"
+    assert body["result"]["metrics"]["benchmark"]["cagr"] is not None
+    assert pending.json()["result"] is None  # 3rd in line: the worker ran only two
+    assert compared.status_code == 200
+    comparison = compared.json()
+    assert comparison["same_snapshot"] is True
+    expected = (
+        comparison["b"]["result"]["metrics"]["strategy"]["cagr"]
+        - comparison["a"]["result"]["metrics"]["strategy"]["cagr"]
+    )
+    assert abs(comparison["difference"]["cagr"] - expected) < 1e-6
+    assert unfinished.status_code == 422
+    assert missing.status_code == 404
+    assert missing.headers["content-type"] == "application/problem+json"

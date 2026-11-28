@@ -2,15 +2,15 @@
 
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Header, Response, status
+from fastapi import APIRouter, Header, Query, Response, status
 from pydantic import BaseModel, Field
 
 from copilot.api.deps import SessionDep, SettingsDep
 from copilot.backtest.run import BacktestConfig
 from copilot.repositories.backtest_requests import StoredRequest
-from copilot.services.backtest_requests import submit
+from copilot.services.backtest_requests import RequestView, compare, get_request, submit
 
 router = APIRouter(prefix="/v1/backtests", tags=["backtests"])
 
@@ -91,3 +91,67 @@ async def create_backtest(
     if not submission.created:
         response.headers["Idempotent-Replayed"] = "true"
     return BacktestRequest.of(submission.request)
+
+
+class BacktestResult(BaseModel):
+    run_id: int
+    cache_key: str = Field(description="Same key, same result: snapshot, config, code, seed.")
+    code_version: str
+    config: dict[str, Any]
+    metrics: dict[str, Any] = Field(
+        description="After costs, next to buy-and-hold of the benchmark. Not investment advice."
+    )
+
+
+class BacktestDetail(BacktestRequest):
+    result: BacktestResult | None = Field(description="Present once the run succeeded.")
+
+    @classmethod
+    def of_view(cls, view: RequestView) -> "BacktestDetail":
+        run = view.run
+        result = (
+            BacktestResult(
+                run_id=run.id,
+                cache_key=run.cache_key,
+                code_version=run.code_version,
+                config=run.config,
+                metrics=run.metrics,
+            )
+            if run is not None
+            else None
+        )
+        return cls(**BacktestRequest.of(view.request).model_dump(), result=result)
+
+
+class BacktestComparison(BaseModel):
+    a: BacktestDetail
+    b: BacktestDetail
+    same_snapshot: bool = Field(
+        description="False: the runs cover different stocks or periods; compare with care."
+    )
+    difference: dict[str, float] = Field(description="b minus a for the headline metrics.")
+
+
+@router.get(
+    "/compare",
+    responses={404: {"description": "Unknown backtest"}, 422: {"description": "Not finished"}},
+)
+async def compare_backtests(
+    a: Annotated[int, Query(description="Backtest id.")],
+    b: Annotated[int, Query(description="Backtest id.")],
+    session: SessionDep,
+) -> BacktestComparison:
+    """Two finished backtests side by side, with b minus a for the headline metrics."""
+    result = await compare(session, a, b)
+    return BacktestComparison(
+        a=BacktestDetail.of_view(result.a),
+        b=BacktestDetail.of_view(result.b),
+        same_snapshot=result.same_snapshot,
+        difference=result.difference,
+    )
+
+
+@router.get("/{backtest_id}", responses={404: {"description": "Unknown backtest"}})
+async def get_backtest(backtest_id: int, session: SessionDep) -> BacktestDetail:
+    """A backtest request's status and, once it succeeded, its metrics."""
+    return BacktestDetail.of_view(await get_request(session, backtest_id))
