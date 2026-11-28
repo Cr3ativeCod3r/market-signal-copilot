@@ -66,6 +66,10 @@ class Settings(BaseSettings):
         default=["VIXCLS", "T10Y2Y", "DFF"],
         description="FRED series for the macro regime: VIX close, 10Y-2Y spread, Fed funds.",
     )
+    api_max_bar_sessions: int = Field(
+        default=2_600,
+        description="Most bars one request may return (about 10 years), to bound response size.",
+    )
     contact_user_agent: str = Field(
         default="market-signal-copilot/0.1",
         description=(
