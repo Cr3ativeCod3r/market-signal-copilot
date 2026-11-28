@@ -76,10 +76,10 @@ def api_factory(migrated_url: str, redis_url: str):  # type: ignore[no-untyped-d
     from copilot.infra.clock import FixedClock
     from copilot.infra.settings import Settings
 
-    def build(now: datetime, **overrides):  # type: ignore[no-untyped-def]
+    def build(now: datetime, llm=None, **overrides):  # type: ignore[no-untyped-def]
         settings = Settings(  # type: ignore[call-arg]
             env="test", database_url=migrated_url, redis_url=redis_url, _env_file=None, **overrides
         )
-        return create_app(settings, clock=FixedClock(now))
+        return create_app(settings, clock=FixedClock(now), llm=llm)
 
     return build

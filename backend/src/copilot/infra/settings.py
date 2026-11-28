@@ -62,6 +62,9 @@ class Settings(BaseSettings):
         default="baseline@1", description="Signal model whose output /explain describes."
     )
     explain_news_days: int = Field(default=7, description="Default news look-back for get_news.")
+    explain_max_tool_rounds: int = Field(
+        default=4, description="Model turns that may call tools before it must answer."
+    )
     explain_max_headlines: int = Field(
         default=10, description="Most headlines get_news hands the model, to bound its prompt."
     )

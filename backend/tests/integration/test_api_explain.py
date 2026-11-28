@@ -1,0 +1,176 @@
+import json
+from typing import Any
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from copilot.adapters.fake_llm import FakeLLM
+from copilot.ports.errors import ProviderError, ProviderTimeout
+from copilot.ports.llm import AssistantTurn, ToolCall, ToolResults, UserMessage
+from tests.integration.seed import MODEL as SENTIMENT_MODEL
+from tests.integration.tool_data import NOW, SIGNAL_MODEL, seed_tool_data
+
+ANSWER = {
+    "thesis": "The signal is long with score 0.7 and a calibrated probability of 0.5312.",
+    "risks": ["One-day VaR is 3.1% and CVaR 4.7% at 95% confidence."],
+    "invalidation": ["A close below the ATR stop at 90.13 voids the signal."],
+    "stance": "mixed",
+}
+
+
+def calls(*names: str) -> AssistantTurn:
+    return AssistantTurn(
+        "",
+        tuple(ToolCall(f"call_{i}", n, {"symbol": "TOOLA"}) for i, n in enumerate(names)),
+        "tool_use",
+    )
+
+
+def answer(body: Any) -> AssistantTurn:
+    text = body if isinstance(body, str) else json.dumps(body)
+    return AssistantTurn(text, (), "end_turn")
+
+
+DONE = AssistantTurn("I have what I need.", (), "end_turn")
+
+
+def parse_sse(text: str) -> list[tuple[str, dict[str, Any]]]:
+    events = []
+    for block in text.strip().split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in block.splitlines())
+        events.append((fields["event"], json.loads(fields["data"])))
+    return events
+
+
+@pytest.fixture
+async def seeded(engine: AsyncEngine) -> None:
+    await seed_tool_data(engine)
+
+
+async def post(
+    api_factory: Any, script: list[AssistantTurn | ProviderError], **body: Any
+) -> tuple[Any, FakeLLM]:
+    llm = FakeLLM(script)
+    app = api_factory(
+        NOW, llm=llm, explain_signal_model=SIGNAL_MODEL, sentiment_model_version=SENTIMENT_MODEL
+    )
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+        response = await c.post("/v1/explain", json={"symbol": "toola", **body})
+    return response, llm
+
+
+async def test_tools_then_a_grounded_explanation(seeded: None, api_factory: Any) -> None:
+    response, llm = await post(
+        api_factory, [calls("get_signal", "get_risk"), DONE, answer(ANSWER)], question="Why?"
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = parse_sse(response.text)
+    names = [name for name, _ in events]
+    assert names[0] == "started"
+    assert names[1:3] == ["tool", "tool"]
+    assert set(names[3:-1]) == {"token"}
+    assert names[-1] == "explanation"
+    assert events[0][1]["disclaimer"].endswith("Not investment advice.")
+    assert all(data["ok"] for name, data in events if name == "tool")
+    assert "".join(d["text"] for n, d in events if n == "token") == json.dumps(ANSWER)
+    final = events[-1][1]
+    assert final["explanation"]["stance"] == "mixed"
+    assert final["grounding"] == {"grounded": True, "checked": 6, "ungrounded": []}
+    # The tool results went back to the model before it answered.
+    answer_call = llm.calls[-1]
+    assert answer_call.tools == ()
+    assert answer_call.output_schema is not None
+    assert any(isinstance(m, ToolResults) for m in answer_call.conversation.messages)
+
+
+async def test_invented_numbers_are_reported(seeded: None, api_factory: Any) -> None:
+    made_up = {**ANSWER, "thesis": "The price should reach 120 within a month, score 0.7."}
+
+    response, _ = await post(api_factory, [calls("get_signal", "get_risk"), DONE, answer(made_up)])
+
+    grounding = parse_sse(response.text)[-1][1]["grounding"]
+    assert grounding["grounded"] is False
+    assert grounding["ungrounded"] == ["120"]
+
+
+async def test_service_gathers_facts_when_the_model_calls_no_tool(
+    seeded: None, api_factory: Any
+) -> None:
+    response, llm = await post(api_factory, [DONE, answer(ANSWER)])
+
+    events = parse_sse(response.text)
+    tools = [d for n, d in events if n == "tool"]
+    assert [(t["name"], t["by_service"]) for t in tools] == [
+        ("get_signal", True),
+        ("get_risk", True),
+    ]
+    assert events[-1][1]["grounding"]["grounded"] is True
+    prompt = llm.calls[-1].conversation.messages
+    assert any(isinstance(m, UserMessage) and "0.5312" in m.text for m in prompt)
+
+
+async def test_a_malformed_answer_gets_one_repair(seeded: None, api_factory: Any) -> None:
+    response, llm = await post(
+        api_factory,
+        [calls("get_signal"), DONE, answer("Sure! The stock is great."), answer(ANSWER)],
+    )
+
+    names = [n for n, _ in parse_sse(response.text)]
+    assert "retry" in names
+    assert names[-1] == "explanation"
+    repair = llm.calls[-1].conversation.messages[-1]
+    assert isinstance(repair, UserMessage)
+    assert "rejected" in repair.text
+
+
+async def test_two_malformed_answers_fail(seeded: None, api_factory: Any) -> None:
+    response, _ = await post(
+        api_factory, [calls("get_signal"), DONE, answer("not json"), answer('{"thesis": 1}')]
+    )
+
+    name, data = parse_sse(response.text)[-1]
+    assert name == "error"
+    assert data["code"] == "invalid_output"
+
+
+async def test_a_tool_error_is_reported_and_the_run_continues(
+    seeded: None, api_factory: Any
+) -> None:
+    bad = AssistantTurn("", (ToolCall("call_0", "get_signal", {"symbol": "TOOLN"}),), "tool_use")
+
+    response, _ = await post(api_factory, [bad, calls("get_signal"), DONE, answer(ANSWER)])
+
+    tools = [d for n, d in parse_sse(response.text) if n == "tool"]
+    assert tools[0]["ok"] is False
+    assert "No signal for TOOLN" in tools[0]["error"]
+    assert tools[1]["ok"] is True
+
+
+async def test_llm_timeout_ends_the_stream_with_a_retryable_error(
+    seeded: None, api_factory: Any
+) -> None:
+    response, _ = await post(api_factory, [ProviderTimeout("fake", "read timed out")])
+
+    events = parse_sse(response.text)
+    assert [n for n, _ in events] == ["started", "error"]
+    assert events[1][1] == {
+        "code": "llm_timeout",
+        "detail": "The language model failed: read timed out",
+        "retryable": True,
+    }
+
+
+async def test_unknown_symbol_is_a_problem_before_any_stream(
+    seeded: None, api_factory: Any
+) -> None:
+    app = api_factory(NOW, llm=FakeLLM([]))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+        missing = await c.post("/v1/explain", json={"symbol": "NOPE"})
+        invalid = await c.post("/v1/explain", json={"symbol": "AAPL; DROP", "question": "x"})
+
+    assert missing.status_code == 404
+    assert missing.headers["content-type"] == "application/problem+json"
+    assert invalid.status_code == 422
