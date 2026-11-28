@@ -14,6 +14,7 @@ from copilot.domain.errors import (
     NotFoundError,
     OverloadedError,
     PreconditionFailedError,
+    PreconditionRequiredError,
 )
 
 PROBLEM_JSON = "application/problem+json"
@@ -23,6 +24,7 @@ _STATUS: dict[type[DomainError], int] = {
     ConflictError: status.HTTP_409_CONFLICT,
     InvalidRequestError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     PreconditionFailedError: status.HTTP_412_PRECONDITION_FAILED,
+    PreconditionRequiredError: status.HTTP_428_PRECONDITION_REQUIRED,
     OverloadedError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
@@ -31,6 +33,7 @@ _TITLES: dict[int, str] = {
     409: "Conflict",
     412: "Precondition Failed",
     422: "Unprocessable Content",
+    428: "Precondition Required",
     500: "Internal Server Error",
     503: "Service Unavailable",
 }

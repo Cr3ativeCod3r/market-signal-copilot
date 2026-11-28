@@ -71,6 +71,7 @@ class Settings(BaseSettings):
         description="Most bars one request may return (about 10 years), to bound response size.",
     )
     api_page_size_max: int = Field(default=200, description="Largest page a list endpoint returns.")
+    watchlist_max_symbols: int = Field(default=100, description="Largest watchlist allowed.")
     backtest_claim_timeout_seconds: int = Field(
         default=2 * 3600,
         description="A running backtest request silent this long is reclaimed.",

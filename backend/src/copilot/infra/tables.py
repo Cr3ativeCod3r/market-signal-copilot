@@ -217,6 +217,20 @@ backtest_requests = Table(
     schema="app",
 )
 
+watchlists = Table(
+    "watchlists",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("idempotency_key", Text, nullable=False, unique=True),
+    Column("request_hash", Text, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("symbols", ARRAY(Text), nullable=False),
+    Column("version", Integer, nullable=False, server_default="1"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="app",
+)
+
 signals = Table(
     "signals",
     metadata,
