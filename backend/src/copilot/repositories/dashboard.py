@@ -28,6 +28,17 @@ class DashboardReader:
         latest: date | None = (await self._session.execute(stmt)).scalar_one_or_none()
         return latest
 
+    async def latest_for_symbol(self, symbol: str, model_version: str) -> dict[str, Any] | None:
+        """The newest signal row for one symbol, or None if it has none."""
+        stmt = (
+            select(view)
+            .where(view.c.symbol == symbol, view.c.model_version == model_version)
+            .order_by(view.c.as_of_date.desc())
+            .limit(1)
+        )
+        row = (await self._session.execute(stmt)).mappings().first()
+        return dict(row) if row else None
+
     async def page(
         self,
         *,

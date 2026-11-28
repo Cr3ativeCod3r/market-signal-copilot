@@ -58,6 +58,13 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(
         default=120.0, description="Read timeout between streamed chunks; covers a cold load."
     )
+    explain_signal_model: str = Field(
+        default="baseline@1", description="Signal model whose output /explain describes."
+    )
+    explain_news_days: int = Field(default=7, description="Default news look-back for get_news.")
+    explain_max_headlines: int = Field(
+        default=10, description="Most headlines get_news hands the model, to bound its prompt."
+    )
     model_dir: str = Field(default="data/models", description="Exported ML models (gitignored).")
     rate_limits: dict[str, list[tuple[int, float]]] = Field(
         default={
