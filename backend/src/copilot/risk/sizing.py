@@ -81,3 +81,49 @@ def volatility_target(
     return VolTarget(
         weight=min(target_vol / volatility, max_weight), volatility=volatility, source=source
     )
+
+
+def capped_kelly(
+    probability: float,
+    *,
+    payoff_ratio: float,
+    fraction: float,
+    cap: float,
+) -> float:
+    """Fractional Kelly weight for a long bet, clipped to [0, cap].
+
+    Full Kelly for a bet that wins ``payoff_ratio`` times what it loses,
+    with probability ``probability`` of winning, is
+    ``p - (1 - p) / payoff_ratio``. Full Kelly assumes the probability is
+    exact; ours is a calibrated model output whose edge over 50% was not
+    statistically significant in the model selection
+    (``docs/results/ml-research.md``). Betting a small ``fraction`` of
+    Kelly and capping the result limits the damage of an overstated edge.
+
+    The project is long-only, so a negative Kelly (the odds are against
+    the bet) means no position, not a short one.
+
+    Args:
+        probability: calibrated probability of the bet winning, in [0, 1].
+        payoff_ratio: average win over average loss, > 0.
+        fraction: share of full Kelly to bet, in (0, 1].
+        cap: maximum weight, > 0.
+
+    Returns:
+        Weight in [0, cap]; 0 for a NaN probability.
+
+    Raises:
+        ValueError: any argument outside its range.
+    """
+    if not 0 <= probability <= 1 and not math.isnan(probability):
+        raise ValueError(f"probability must be in [0, 1], got {probability}")
+    if not payoff_ratio > 0:
+        raise ValueError(f"payoff_ratio must be positive, got {payoff_ratio}")
+    if not 0 < fraction <= 1:
+        raise ValueError(f"fraction must be in (0, 1], got {fraction}")
+    if not cap > 0:
+        raise ValueError(f"cap must be positive, got {cap}")
+    if math.isnan(probability):
+        return 0.0
+    kelly = probability - (1 - probability) / payoff_ratio
+    return min(max(fraction * kelly, 0.0), cap)
