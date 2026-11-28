@@ -162,6 +162,13 @@ async def generate_signals(
         scored["score"] = scored["prob"]
         scored["direction"] = [_direction(p, config) for p in scored["prob"]]
         scored["model_version"] = lgbm.MODEL_VERSION
+        if scored["prob"].nunique() <= 1:  # calibration gave every member the same odds
+            log.warning(
+                "signals_model_uninformative",
+                day=str(day),
+                calibration_ic=round(model.calibration_ic, 4),
+                prob=float(scored["prob"].iloc[0]),
+            )
         scored_parts.append(scored[["symbol", "model_version", "direction", "score", "prob"]])
     else:
         log.info("signals_model_skipped", day=str(day), labelled_sessions=labelled_sessions)
