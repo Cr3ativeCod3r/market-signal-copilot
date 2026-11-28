@@ -13,7 +13,7 @@ from copilot.adapters.ollama import build_ollama
 from copilot.api import health
 from copilot.api.health import ReadinessCheck
 from copilot.api.problems import install_problem_handlers
-from copilot.api.v1 import backtests, events, explain, signals, tickers, watchlists
+from copilot.api.v1 import admin, backtests, events, explain, signals, tickers, watchlists
 from copilot.domain.calendar import NyseCalendar
 from copilot.infra.clock import SystemClock
 from copilot.infra.concurrency import ConcurrencyLimiter
@@ -91,6 +91,7 @@ def create_app(
     app.include_router(watchlists.router)
     app.include_router(explain.router)
     app.include_router(events.router)
+    app.include_router(admin.router)
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics() -> Response:

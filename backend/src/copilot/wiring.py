@@ -83,3 +83,18 @@ def build_news(settings: Settings, redis: Redis, clock: Clock) -> NewsProvider:
             for p in inner
         ]
     )
+
+
+def build_audit_sample(settings: Settings, redis: Redis, clock: Clock) -> MarketDataProvider:
+    """yfinance, rate-limited and behind its breaker, to cross-check stored closes.
+
+    With a Tiingo key the stored bars mostly come from Tiingo, so this is a
+    second opinion. Without one both sides are yfinance and the sample only
+    catches revisions.
+    """
+    provider = YahooProvider()
+    return ResilientProvider(
+        provider,
+        _limiter(redis, settings, provider.name),
+        CircuitBreaker(redis, provider.name, clock),
+    )

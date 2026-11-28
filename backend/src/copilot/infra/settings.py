@@ -71,6 +71,16 @@ class Settings(BaseSettings):
     explain_retry_after_seconds: int = Field(
         default=20, description="Retry-After sent with a shed /explain request."
     )
+    audit_window_sessions: int = Field(default=20, description="Sessions the data audit checks.")
+    audit_sample_size: int = Field(
+        default=10, description="Symbols re-fetched from a second provider per audit."
+    )
+    audit_divergence_threshold: float = Field(
+        default=0.005, description="Close gap between sources that counts as an issue (0.5%)."
+    )
+    audit_max_daily_move: float = Field(
+        default=0.4, description="Adjusted daily move flagged as a likely split or bad print."
+    )
     events_poll_seconds: float = Field(
         default=2.0, description="How often an /v1/events stream checks the outbox."
     )

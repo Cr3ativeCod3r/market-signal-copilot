@@ -69,3 +69,6 @@ EXPLAIN_OUTCOMES = Counter(
     ["outcome"],
 )
 EXPLAIN_IN_FLIGHT = Gauge("explain_in_flight", "Explanations being generated now")
+DATA_QUALITY_ISSUES = Counter(
+    "data_quality_issues_total", "Findings of the nightly data quality audit", ["check"]
+)

@@ -231,6 +231,27 @@ watchlists = Table(
     schema="app",
 )
 
+data_quality_runs = Table(
+    "data_quality_runs",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("as_of_date", Date, nullable=False),
+    Column("summary", JSONB, nullable=False),
+    Column("checked_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="ops",
+)
+
+data_quality_issues = Table(
+    "data_quality_issues",
+    metadata,
+    Column("run_id", BigInteger, ForeignKey("ops.data_quality_runs.id"), primary_key=True),
+    Column("check_name", Text, primary_key=True),
+    Column("symbol", Text, primary_key=True),
+    Column("session", Date, primary_key=True),
+    Column("detail", JSONB, nullable=False),
+    schema="ops",
+)
+
 outbox = Table(
     "outbox",
     metadata,
