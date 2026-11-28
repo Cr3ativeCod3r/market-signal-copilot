@@ -6,7 +6,7 @@ A risk and position-sizing engine for US stocks: it forecasts volatility, sizes 
 > Every major design decision in this project traces back to a specific chapter of the book. Each one is recorded in an Architecture Decision Record together with the alternatives considered and the evidence (test, metric or script) that it works. The full mapping lives in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
 
 > [!NOTE]
-> **Status: in development (M0–M4 of M8 done).** Built and tested: resilient ingestion of prices, news, SEC 8-K events and FRED macro vintages into a bitemporal store, FinBERT sentiment, a point-in-time feature store, daily signals (rule-based baseline and calibrated LightGBM), a volatility forecasting model and reproducible walk-forward backtests. Risk sizing, the API and the UI are still planned (see [Roadmap](#roadmap)).
+> **Status: in development (M0–M5 of M8 done).** Built and tested: resilient ingestion of prices, news, SEC 8-K events and FRED macro vintages into a bitemporal store, FinBERT sentiment, a point-in-time feature store, daily signals (rule-based baseline and calibrated LightGBM), a volatility forecasting model, reproducible walk-forward backtests, and risk and position size on every signal. The API and the UI are still planned (see [Roadmap](#roadmap)).
 
 ## How this project evolved
 
@@ -44,12 +44,12 @@ Implemented so far:
 
 - **Daily signals** per stock: a momentum + sentiment baseline and a calibrated LightGBM probability of beating SPY over 5 sessions, each traceable to the exact feature row it came from.
 - **Walk-forward backtests** with transaction costs, always next to buy-and-hold SPY. [Measured results](docs/results/backtest.md): on 50 large caps (2015–2025, after costs) LightGBM returned 9.6% a year, the baseline 12.1%, SPY 13.4%. Neither beats the benchmark, and the report says so.
-- **Volatility forecasts** per stock over the next 21 sessions (LightGBM on log volatility), always reported next to trailing and EWMA volatility ([results](docs/results/volatility.md)). This is the input for position sizing in M5.
+- **Volatility forecasts** per stock over the next 21 sessions (LightGBM on log volatility), always reported next to trailing and EWMA volatility ([results](docs/results/volatility.md)). This is the input for position sizing.
+- **Risk and position size on every signal**: volatility-targeted weight (model forecast, EWMA fallback), limited by a capped fractional Kelly where the model gives a probability; historical VaR and CVaR; an ATR stop and the drawdown at it; caps per position, per sector and in total. The database rejects a signal stored without a weight.
 
 Still planned:
 
 - **Daily signal ranking** for a watchlist of US-listed stocks (S&P 500 universe), combining technical features, FinBERT news sentiment and the US macro regime (FRED).
-- **Position sizing and risk** per signal: volatility targeting, capped fractional Kelly, ATR-based stop, VaR/CVaR.
 - **LLM explanations** (Claude, tool use) that only describe numbers produced by deterministic tools, with an automated grounding check.
 - **Data quality dashboard**: freshness, quarantined records, cross-provider price reconciliation.
 
@@ -130,7 +130,7 @@ Knowing when *not* to use a tool matters as much as knowing the tool.
 - [x] M2 News, SEC 8-K events and FinBERT sentiment ([evaluation](docs/ml/finbert-eval.md), [benchmark](docs/perf/finbert.md))
 - [x] M3 Point-in-time features and macro ([feature catalog](docs/features.md))
 - [x] M4 Signals and walk-forward backtests ([results](docs/results/backtest.md), [model selection](docs/results/ml-research.md), [volatility](docs/results/volatility.md))
-- [ ] M5 Risk and position sizing
+- [x] M5 Risk and position sizing
 - [ ] M6 LLM explanations
 - [ ] M7 Frontend
 - [ ] M8 Load tests, measured results, final docs

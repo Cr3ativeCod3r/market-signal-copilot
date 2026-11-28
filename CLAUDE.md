@@ -115,33 +115,28 @@ Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / 
 - [x] M2 News + sentiment
 - [x] M3 Features + macro
 - [x] M4 Signals + backtest
-- [ ] M5 Risk & sizing
+- [x] M5 Risk & sizing
 - [ ] M6 AI explain
 - [ ] M7 Frontend
 - [ ] M8 Wrap-up
 
 Update this list when a milestone is finished.
 
-### Work in progress (branch `m4-ml-quality`, updated 2026-11-28)
+### Work in progress (branch `m5-risk`, 2026-11-28)
 
-Goal: the return model lost to the rule and to SPY in the first backtest, so the
-app is pivoting to what ML does well here (volatility forecasts and calibrated
-probabilities for M5 sizing), and the process is documented in
-`docs/engineering-journal.md`. Only measured results go into docs.
+M4 closed: model selection run 2 selected no return model, return holdout
+(2023+) deliberately unopened, ADR-020 (forecast risk, not returns).
+M5 done: `copilot/risk/` (VaR/CVaR, vol targeting, capped Kelly, ATR stops,
+portfolio constraints) and `signals@2` with risk on every signal (migration
+0017, CHECK `signals_carry_risk`). Local DB migrated to 0017.
 
-Done: point-in-time index membership, rank IC, evaluation windows, feature set v2,
-volatility model (`docs/results/volatility.md`), FRED windowed fetch, yfinance NaN
-fix, free-tier rate-limit headroom, news/sentiment CLI. Data in the local DB:
-729 stocks 2012-2025, FRED vintages; snapshot `18bc300288fe2cbb` in
-`backend/data/snapshots/` (gitignored).
+Known gaps found on real data (2025-11-24): `lgbm@1` calibrates to one
+constant probability (0.476), so its book is all cash; 33 of 103 baseline
+holdings have no sector (left the index after the current constituent list)
+and fall into the capped "unknown" bucket.
 
-Model selection run 2 (2026-11-28): no return variant passed IC t > 2 (best
-1.1), nothing selected, return holdout (2023+) deliberately left unopened.
-ADR-020, journal entry 7, README "How this project evolved" and the M5 plan
-are updated.
-
-Next: merge `m4-ml-quality` into `main` (via PR), then mark M4 done and
-start M5.
+Next: PRs for `m4-ml-quality` (3 docs commits) and `m5-risk` into `main`,
+then M6.
 
 Free-tier facts learned: Finnhub free news covers only the trailing year;
 FRED caps 2,000 vintage dates per request; Tiingo also caps 500 symbols/month.
