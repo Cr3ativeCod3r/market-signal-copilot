@@ -25,9 +25,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
+from starlette.background import BackgroundTask
 
 from copilot.api.deps import CalendarDep, ClockDep, SessionDep, SettingsDep
-from copilot.domain.errors import NotFoundError
+from copilot.domain.errors import NotFoundError, OverloadedError
+from copilot.infra.concurrency import ConcurrencyLimiter
+from copilot.infra.metrics import EXPLAIN_OUTCOMES
 from copilot.repositories.instruments import InstrumentRepository
 from copilot.services.analysis_tools import ToolContext
 from copilot.services.explain import (
@@ -89,6 +92,7 @@ def sse(event_id: int, event: ExplainEvent) -> str:
     responses={
         200: {"content": {"text/event-stream": {}}, "description": "Server-sent events"},
         404: {"description": "Unknown symbol"},
+        503: {"description": "Too many explanations in progress; see Retry-After"},
     },
 )
 async def explain(
@@ -102,28 +106,41 @@ async def explain(
     """Stream an explanation of the symbol's latest signal. Not investment advice."""
     if await InstrumentRepository(session).get(body.symbol) is None:
         raise NotFoundError(f"Unknown symbol {body.symbol!r}.")
+    limiter: ConcurrencyLimiter = request.app.state.explain_slots
+    slot = limiter.try_acquire()
+    if slot is None:
+        EXPLAIN_OUTCOMES.labels("shed").inc()
+        raise OverloadedError(
+            "The explanation model is busy. Try again shortly.",
+            retry_after_seconds=settings.explain_retry_after_seconds,
+        )
     explainer = Explainer(request.app.state.llm, max_tool_rounds=settings.explain_max_tool_rounds)
     sessions = request.app.state.sessions
 
     async def stream() -> AsyncIterator[str]:
         # Its own session: the request's may be closed once the response starts.
-        async with sessions() as tool_session:
-            ctx = ToolContext(
-                session=tool_session,
-                clock=clock,
-                calendar=calendar,
-                signal_model=settings.explain_signal_model,
-                sentiment_model=settings.sentiment_model_version,
-                news_days=settings.explain_news_days,
-                max_headlines=settings.explain_max_headlines,
-            )
-            event_id = 0
-            async for event in explainer.explain(ctx, body.symbol, body.question):
-                event_id += 1
-                yield sse(event_id, event)
+        try:
+            async with sessions() as tool_session:
+                ctx = ToolContext(
+                    session=tool_session,
+                    clock=clock,
+                    calendar=calendar,
+                    signal_model=settings.explain_signal_model,
+                    sentiment_model=settings.sentiment_model_version,
+                    news_days=settings.explain_news_days,
+                    max_headlines=settings.explain_max_headlines,
+                )
+                event_id = 0
+                async for event in explainer.explain(ctx, body.symbol, body.question):
+                    event_id += 1
+                    yield sse(event_id, event)
+        finally:
+            slot.release()
 
     return StreamingResponse(
         stream(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        # Also after the response, in case the client left before the stream began.
+        background=BackgroundTask(slot.release),
     )

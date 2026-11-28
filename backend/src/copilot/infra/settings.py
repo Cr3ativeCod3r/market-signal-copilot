@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     explain_max_tool_rounds: int = Field(
         default=4, description="Model turns that may call tools before it must answer."
     )
+    explain_max_concurrency: int = Field(
+        default=2, description="Explanations generated at once; more get 503 (load shedding)."
+    )
+    explain_retry_after_seconds: int = Field(
+        default=20, description="Retry-After sent with a shed /explain request."
+    )
     explain_max_headlines: int = Field(
         default=10, description="Most headlines get_news hands the model, to bound its prompt."
     )

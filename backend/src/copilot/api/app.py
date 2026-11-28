@@ -16,6 +16,7 @@ from copilot.api.problems import install_problem_handlers
 from copilot.api.v1 import backtests, explain, signals, tickers, watchlists
 from copilot.domain.calendar import NyseCalendar
 from copilot.infra.clock import SystemClock
+from copilot.infra.concurrency import ConcurrencyLimiter
 from copilot.infra.db import create_engine, create_session_factory, database_check
 from copilot.infra.logging import RequestIdMiddleware, configure_logging
 from copilot.infra.metrics import MetricsMiddleware
@@ -74,6 +75,7 @@ def create_app(
     app.state.clock = clock or SystemClock()
     app.state.calendar = NyseCalendar()
     app.state.llm = llm
+    app.state.explain_slots = ConcurrencyLimiter(settings.explain_max_concurrency)
     app.state.readiness_checks = (
         readiness_checks
         if readiness_checks is not None

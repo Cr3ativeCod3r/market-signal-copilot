@@ -68,3 +68,4 @@ EXPLAIN_OUTCOMES = Counter(
     "Finished /explain requests: completed (grounded or not), failed, shed",
     ["outcome"],
 )
+EXPLAIN_IN_FLIGHT = Gauge("explain_in_flight", "Explanations being generated now")

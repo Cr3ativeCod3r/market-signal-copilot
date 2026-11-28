@@ -1,4 +1,6 @@
+import asyncio
 import json
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
@@ -7,7 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from copilot.adapters.fake_llm import FakeLLM
 from copilot.ports.errors import ProviderError, ProviderTimeout
-from copilot.ports.llm import AssistantTurn, ToolCall, ToolResults, UserMessage
+from copilot.ports.llm import (
+    AssistantTurn,
+    StreamEvent,
+    ToolCall,
+    ToolResults,
+    UserMessage,
+)
 from tests.integration.seed import MODEL as SENTIMENT_MODEL
 from tests.integration.tool_data import NOW, SIGNAL_MODEL, seed_tool_data
 
@@ -174,3 +182,47 @@ async def test_unknown_symbol_is_a_problem_before_any_stream(
     assert missing.status_code == 404
     assert missing.headers["content-type"] == "application/problem+json"
     assert invalid.status_code == 422
+
+
+class GatedLLM(FakeLLM):
+    """Holds its first turn until the test opens the gate."""
+
+    def __init__(self, script: list[AssistantTurn | ProviderError]) -> None:
+        super().__init__(script)
+        self.gate = asyncio.Event()
+        self.entered = asyncio.Event()
+
+    async def stream(self, *args: Any, **kwargs: Any) -> AsyncIterator[StreamEvent]:
+        self.entered.set()
+        await self.gate.wait()
+        async for event in super().stream(*args, **kwargs):
+            yield event
+
+
+async def test_requests_over_the_cap_are_shed(seeded: None, api_factory: Any) -> None:
+    llm = GatedLLM([calls("get_signal", "get_risk"), DONE, answer(ANSWER)] * 2)
+    app = api_factory(
+        NOW,
+        llm=llm,
+        explain_signal_model=SIGNAL_MODEL,
+        sentiment_model_version=SENTIMENT_MODEL,
+        explain_max_concurrency=1,
+        explain_retry_after_seconds=7,
+    )
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+        first = asyncio.create_task(c.post("/v1/explain", json={"symbol": "TOOLA"}))
+        await asyncio.wait_for(llm.entered.wait(), timeout=5)
+
+        shed = await c.post("/v1/explain", json={"symbol": "TOOLA"})
+
+        llm.gate.set()
+        admitted = await first
+        after = await c.post("/v1/explain", json={"symbol": "TOOLA"})
+
+    assert shed.status_code == 503
+    assert shed.headers["Retry-After"] == "7"
+    assert shed.headers["content-type"] == "application/problem+json"
+    assert admitted.status_code == 200
+    assert parse_sse(admitted.text)[-1][0] == "explanation"
+    assert after.status_code == 200  # the slot came back when the stream ended
+    assert app.state.explain_slots.in_use == 0
