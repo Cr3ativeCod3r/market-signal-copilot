@@ -42,7 +42,7 @@ Ten more ideas, the evidence required for each, and the milestone where it lands
 
 Implemented so far:
 
-- **Daily signals** per stock: a momentum + sentiment baseline and a calibrated LightGBM probability of beating SPY over 5 sessions, each traceable to the exact feature row it came from.
+- **Daily signals** per stock: a momentum + sentiment baseline and a calibrated LightGBM probability of beating SPY over 5 sessions, each traceable to the exact feature row it came from. Only S&P 500 members of that session are scored. When the model has had no edge in its recent calibration window, calibration gives every stock the same probability (the base rate) and the job logs a warning instead of inventing a ranking. On the latest session in our data that is the case, so the model's book is all cash.
 - **Walk-forward backtests** with transaction costs, always next to buy-and-hold SPY. [Measured results](docs/results/backtest.md): on 50 large caps (2015–2025, after costs) LightGBM returned 9.6% a year, the baseline 12.1%, SPY 13.4%. Neither beats the benchmark, and the report says so.
 - **Volatility forecasts** per stock over the next 21 sessions (LightGBM on log volatility), always reported next to trailing and EWMA volatility ([results](docs/results/volatility.md)). This is the input for position sizing.
 - **Risk and position size on every signal**: volatility-targeted weight (model forecast, EWMA fallback), limited by a capped fractional Kelly where the model gives a probability; historical VaR and CVaR; an ATR stop and the drawdown at it; caps per position, per sector and in total. The database rejects a signal stored without a weight.

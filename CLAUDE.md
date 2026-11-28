@@ -130,10 +130,11 @@ M5 done: `copilot/risk/` (VaR/CVaR, vol targeting, capped Kelly, ATR stops,
 portfolio constraints) and `signals@2` with risk on every signal (migration
 0017, CHECK `signals_carry_risk`). Local DB migrated to 0017.
 
-Known gaps found on real data (2025-11-24): `lgbm@1` calibrates to one
-constant probability (0.476), so its book is all cash; 33 of 103 baseline
-holdings have no sector (left the index after the current constituent list)
-and fall into the capped "unknown" bucket.
+Fixed after the first real run: the signal job scored non-members (ETFs,
+reused tickers), now only point-in-time index members (479 on 2025-11-24, all
+with a sector). `lgbm@1` gives every member the base rate (0.476) because its
+calibration-slice rank IC is negative (-0.085); the job logs
+`signals_model_uninformative`. That is the honest output, not a bug.
 
 Next: PRs for `m4-ml-quality` (3 docs commits) and `m5-risk` into `main`,
 then M6.
