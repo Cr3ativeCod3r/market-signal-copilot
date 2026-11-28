@@ -38,7 +38,26 @@ class Settings(BaseSettings):
     finnhub_api_key: SecretStr | None = None
     marketaux_api_key: SecretStr | None = None
     fred_api_key: SecretStr | None = None
-    anthropic_api_key: SecretStr | None = None
+    llm_base_url: str = Field(
+        default="http://localhost:11434",
+        description="Ollama server for /explain. In Docker: http://host.docker.internal:11434.",
+    )
+    llm_model: str = Field(
+        default="qwen3:4b", description="Ollama model for /explain; must support tool calling."
+    )
+    llm_think: bool | None = Field(
+        default=False,
+        description="Thinking mode for models that have one; None keeps the model's default.",
+    )
+    llm_max_tokens: int = Field(default=2_048, description="Output cap per model turn.")
+    llm_context_tokens: int = Field(
+        default=16_384,
+        description="Context window. Ollama's small default silently truncates long prompts.",
+    )
+    llm_temperature: float = Field(default=0.0, description="0 keeps explanations repeatable.")
+    llm_timeout_seconds: float = Field(
+        default=120.0, description="Read timeout between streamed chunks; covers a cold load."
+    )
     model_dir: str = Field(default="data/models", description="Exported ML models (gitignored).")
     rate_limits: dict[str, list[tuple[int, float]]] = Field(
         default={

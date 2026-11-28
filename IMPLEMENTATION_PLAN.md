@@ -26,7 +26,7 @@ backend/
     services/     use cases (orchestrate ports, no HTTP)
     domain/       pure logic: indicators, signals, risk, backtest
     ports/        typing.Protocol interfaces (MarketData, News, Filings, Macro, LLM, Sentiment, Clock)
-    adapters/     tiingo, yfinance, finnhub, marketaux, sec_edgar, fred, claude, finbert
+    adapters/     tiingo, yfinance, finnhub, marketaux, sec_edgar, fred, ollama, finbert
     infra/        settings, db, redis, rate limit, breaker, logging, metrics
     pipelines/    ingestion, features, signals, backtest jobs
     worker/       ARQ worker + schedules
@@ -158,7 +158,7 @@ docker-compose.yml · Makefile · .github/workflows/
 | 6.03 | `POST /v1/backtests` with `Idempotency-Key` [ch 13] | 2 concurrent same key → 1 run; other payload → 422 | `feat(api): add idempotent backtest creation` |
 | 6.04 | `GET /v1/backtests/{id}`, compare two runs | 404 as Problem Details | `feat(api): add backtest results endpoints` |
 | 6.05 | Watchlists CRUD with `ETag` / `If-Match` [ch 8] | stale ETag → 412 | `feat(api): add watchlists with etags` |
-| 6.06 | `LLMProvider` port, Claude adapter (timeouts, retries), fake LLM | adapter fixtures, fake used in tests | `feat(llm): add llm port and claude adapter` |
+| 6.06 | `LLMProvider` port, Ollama adapter (timeouts, typed errors), fake LLM | adapter fixtures, fake used in tests | `feat(llm): add llm port and ollama adapter` |
 | 6.07 | Tools: `get_signal`, `get_backtest`, `get_news`, `get_risk` | each tool returns typed data | `feat(llm): add analysis tools` |
 | 6.08 | Structured output (thesis, risks, invalidation) + validation | invalid output rejected | `feat(llm): add structured explanations` |
 | 6.09 | Grounding check: every number in the answer comes from a tool [ch 14] | ungrounded number → flagged | `feat(llm): add grounding check` |

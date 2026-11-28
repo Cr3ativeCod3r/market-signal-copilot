@@ -4,7 +4,7 @@ Always-on context for Claude Code in this repository. Read it at the start of ev
 
 ## 1. What this project is
 
-**Market Signal Copilot**: an AI-assisted signal and risk engine for **US-listed stocks only** (NYSE/Nasdaq, S&P 500 universe, USD, NYSE calendar). Non-US markets are out of scope by design. Don't add other exchanges, currencies or FX logic. It tells the user *what* to look at, *when*, *how much* (position sizing) and *with what risk*. Signals combine technical features, news sentiment (FinBERT) and macro context, validated by walk-forward backtests, and are explained by an LLM (Claude, tool use).
+**Market Signal Copilot**: an AI-assisted signal and risk engine for **US-listed stocks only** (NYSE/Nasdaq, S&P 500 universe, USD, NYSE calendar). Non-US markets are out of scope by design. Don't add other exchanges, currencies or FX logic. It tells the user *what* to look at, *when*, *how much* (position sizing) and *with what risk*. Signals combine technical features, news sentiment (FinBERT) and macro context, validated by walk-forward backtests, and are explained by a local LLM (Ollama, tool use; free, no paid API).
 
 **Why it exists:** a portfolio/CV project for **mid/senior full-stack Python** roles. It must demonstrate architecture, testing, error handling, documentation and deliberate technical decisions (system design), not feature count. Scope is about **100 commits**. It is explicitly **inspired by *Designing Data-Intensive Applications* (2nd ed.)**.
 
@@ -46,7 +46,7 @@ It is an educational/research tool. It is **not investment advice**, and the UI 
 
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async) + Alembic, PostgreSQL, Redis, ARQ worker, httpx, tenacity, structlog, OpenTelemetry, Prometheus client.
 - **Analytics/ML:** pandas, numpy, scipy, statsmodels, scikit-learn, LightGBM, pandera, PyPortfolioOpt, DuckDB + pyarrow (Parquet snapshots), exchange_calendars.
-- **AI:** transformers + FinBERT (PyTorch by default: ONNX was ~3x slower on Apple Silicon, see `docs/perf/finbert.md`; ONNX export kept for torch-free images), Anthropic SDK (latest Claude models), sentence-transformers + pgvector (optional).
+- **AI:** transformers + FinBERT (PyTorch by default: ONNX was ~3x slower on Apple Silicon, see `docs/perf/finbert.md`; ONNX export kept for torch-free images), Ollama (local open model with tool calling, e.g. `qwen3:4b`; no paid LLM API, the project must run for free), sentence-transformers + pgvector (optional).
 - **Frontend:** React + TypeScript (strict) + Vite, TanStack Query, lightweight-charts, Recharts, typed client generated from OpenAPI (`openapi-typescript`).
 - **Infra:** Docker Compose, GitHub Actions, pydantic-settings + `.env`.
 - Auth, if added: PyJWT + pwdlib (argon2). Never python-jose or passlib.

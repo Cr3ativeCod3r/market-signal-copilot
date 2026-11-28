@@ -50,7 +50,7 @@ Implemented so far:
 Still planned:
 
 - **Daily signal ranking** for a watchlist of US-listed stocks (S&P 500 universe), combining technical features, FinBERT news sentiment and the US macro regime (FRED).
-- **LLM explanations** (Claude, tool use) that only describe numbers produced by deterministic tools, with an automated grounding check.
+- **LLM explanations** (local model via Ollama, tool use) that only describe numbers produced by deterministic tools, with an automated grounding check.
 - **Data quality dashboard**: freshness, quarantined records, cross-provider price reconciliation.
 
 ## Architecture
@@ -62,7 +62,7 @@ Still planned:
   FastAPI modular monolith
     api/ → services/ → domain/ (pure, no I/O)
               │
-        ports (Protocol) ── adapters: Tiingo · yfinance · Finnhub · SEC EDGAR · FRED · Claude
+        ports (Protocol) ── adapters: Tiingo · yfinance · Finnhub · SEC EDGAR · FRED · Ollama
         │                   │
         ▼                   ▼
   PostgreSQL            Redis                Worker (ARQ)
@@ -105,7 +105,7 @@ US market only, by design: a niche the free data ecosystem covers well (official
 
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, PostgreSQL, Redis, ARQ, httpx, tenacity
 - **Analytics and ML:** pandas, NumPy, SciPy, scikit-learn, LightGBM, pandera, DuckDB, PyArrow, exchange_calendars
-- **AI:** FinBERT (PyTorch, with an ONNX export for torch-free deployment), Anthropic Claude API (tool use, structured output)
+- **AI:** FinBERT (PyTorch, with an ONNX export for torch-free deployment), Ollama with a local open model (tool calling, JSON-schema output), free to run
 - **Frontend:** React, TypeScript (strict), Vite, TanStack Query, lightweight-charts
 - **Quality:** pytest, hypothesis, testcontainers, respx, Playwright, Vitest, ruff, mypy `--strict`
 - **Ops:** Docker Compose, GitHub Actions, structlog, OpenTelemetry, Prometheus
