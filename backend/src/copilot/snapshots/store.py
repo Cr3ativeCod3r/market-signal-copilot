@@ -81,6 +81,13 @@ def write_snapshot(
     return snapshot_id
 
 
+def snapshot_exists(root: Path, snapshot_id: str) -> bool:
+    """Cheap check before queueing work on a snapshot. Ids are hex, never paths."""
+    if not snapshot_id.isalnum():
+        return False
+    return (root / snapshot_id / "manifest.json").is_file()
+
+
 def load_snapshot(root: Path, snapshot_id: str) -> Snapshot:
     """Read a snapshot with DuckDB and verify it still hashes to its id."""
     target = root / snapshot_id

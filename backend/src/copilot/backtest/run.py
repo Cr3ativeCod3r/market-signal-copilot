@@ -61,6 +61,17 @@ class BacktestConfig:
     def canonical(self) -> dict[str, Any]:
         return asdict(self)
 
+    @classmethod
+    def from_canonical(cls, data: dict[str, Any]) -> "BacktestConfig":
+        """Inverse of ``canonical``: a stored config back into a config."""
+        return cls(
+            **{
+                **data,
+                "costs": CostModel(**data["costs"]),
+                "model": ModelConfig(**data["model"]),
+            }
+        )
+
 
 def cache_key(snapshot_id: str, config: BacktestConfig, code_version: str, seed: int) -> str:
     """Identity of a run: same key, same result."""

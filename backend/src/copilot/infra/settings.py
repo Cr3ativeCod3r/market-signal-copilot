@@ -71,6 +71,11 @@ class Settings(BaseSettings):
         description="Most bars one request may return (about 10 years), to bound response size.",
     )
     api_page_size_max: int = Field(default=200, description="Largest page a list endpoint returns.")
+    backtest_claim_timeout_seconds: int = Field(
+        default=2 * 3600,
+        description="A running backtest request silent this long is reclaimed.",
+    )
+    backtest_max_attempts: int = Field(default=3, description="Claims before giving a request up.")
     contact_user_agent: str = Field(
         default="market-signal-copilot/0.1",
         description=(

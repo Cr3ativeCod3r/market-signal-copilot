@@ -198,6 +198,25 @@ backtest_runs = Table(
     schema="derived",
 )
 
+backtest_requests = Table(
+    "backtest_requests",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("idempotency_key", Text, nullable=False, unique=True),
+    Column("request_hash", Text, nullable=False),
+    Column("snapshot_id", Text, nullable=False),
+    Column("config", JSONB, nullable=False),
+    Column("seed", Integer, nullable=False),
+    Column("status", Text, nullable=False, server_default="queued"),
+    Column("backtest_run_id", BigInteger, ForeignKey("derived.backtest_runs.id")),
+    Column("error", Text),
+    Column("attempts", Integer, nullable=False, server_default="0"),
+    Column("claimed_at", DateTime(timezone=True)),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    schema="app",
+)
+
 signals = Table(
     "signals",
     metadata,

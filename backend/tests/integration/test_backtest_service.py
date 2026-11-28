@@ -42,7 +42,10 @@ async def test_same_inputs_run_once_then_come_from_the_store(
     async with engine.connect() as conn:
         stored = (
             await conn.execute(
-                select(func.count()).where(backtest_runs.c.snapshot_id == snapshot.snapshot_id)
+                select(func.count()).where(
+                    backtest_runs.c.snapshot_id == snapshot.snapshot_id,
+                    backtest_runs.c.seed.in_([3, 4]),  # other tests share this snapshot id
+                )
             )
         ).scalar_one()
     assert stored == 2
