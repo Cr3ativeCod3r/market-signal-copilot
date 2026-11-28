@@ -111,6 +111,7 @@ source_modules = [
     "copilot.signals",
     "copilot.ml",
     "copilot.backtest",
+    "copilot.risk",
 ]
 forbidden_modules = [
     "copilot.infra",

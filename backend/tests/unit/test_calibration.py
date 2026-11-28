@@ -71,3 +71,23 @@ def test_too_little_history_is_refused() -> None:
     tiny = pd.DataFrame({"symbol": ["A"] * 3, "as_of_date": [1, 2, 3], "target": [0.0, 1.0, 0.0]})
     with pytest.raises(ValueError, match="not enough sessions"):
         fit_calibrated(tiny, embargo=5)
+
+
+def test_a_real_edge_shows_in_the_calibration_ic() -> None:
+    calibrated = fit_calibrated(synthetic(n_days=400, seed=5), embargo=5, seed=3)
+    assert calibrated.calibration_ic > 0.3
+
+
+def test_a_reversed_edge_calibrates_to_one_probability() -> None:
+    """The signal flips sign in the calibration slice: no increasing fit exists."""
+    data = synthetic(n_days=400, seed=5)
+    days = sorted(data["as_of_date"].unique())
+    flipped = data["as_of_date"].isin(days[320:])  # the last 20%, the calibration slice
+    data.loc[flipped, "target"] = 1 - data.loc[flipped, "target"]
+
+    calibrated = fit_calibrated(data, embargo=5, seed=3)
+    prob = calibrated.predict_proba(data[data["as_of_date"] == days[-1]])
+
+    assert calibrated.calibration_ic < 0
+    assert np.unique(prob).size == 1
+    assert prob[0] == pytest.approx(data.loc[flipped, "target"].mean())

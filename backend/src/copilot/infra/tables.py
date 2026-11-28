@@ -213,5 +213,15 @@ signals = Table(
     Column("pipeline_version", Text, nullable=False),
     Column("knowledge_cutoff", DateTime(timezone=True), nullable=False),
     Column("computed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    # Risk and size (0017). NULL on signals@1 rows; required from signals@2.
+    Column("vol_forecast", Float),
+    Column("vol_source", Text),
+    Column("var_confidence", Float),
+    Column("var", Float),
+    Column("cvar", Float),
+    Column("stop_price", Float),
+    Column("stop_distance", Float),
+    Column("weight", Float),
+    Column("drawdown_at_stop", Float),
     schema="derived",
 )

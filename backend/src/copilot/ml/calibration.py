@@ -8,6 +8,7 @@ the model never trained on (a later slice of the training window, after
 an embargo) so it corrects real out-of-sample over-confidence.
 """
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -21,9 +22,20 @@ CALIBRATION_FRACTION = 0.2
 
 
 class CalibratedModel:
-    def __init__(self, model: SignalModel, isotonic: IsotonicRegression) -> None:
+    def __init__(
+        self, model: SignalModel, isotonic: IsotonicRegression, calibration_ic: float = math.nan
+    ) -> None:
         self.model = model
         self._isotonic = isotonic
+        self.calibration_ic = calibration_ic
+        """Spearman correlation of raw score and outcome on the calibration slice.
+
+        Isotonic regression can only fit an increasing curve. When the raw
+        score did not rise with the outcome there (no edge, or a reversed
+        one), the fit is flat over most scores and many stocks get the same
+        probability, the base rate: calibration refusing to claim an edge
+        the model recently hasn't had. This number says why.
+        """
 
     def predict_proba(self, frame: pd.DataFrame) -> np.ndarray:
         raw = self.model.predict_proba(frame)
@@ -67,8 +79,11 @@ def fit_calibrated(
         rank_features=rank_features,
     )
     calib = labelled[labelled["as_of_date"].isin(calib_days)]
-    iso = fit_isotonic(model.predict_proba(calib), calib[target].to_numpy(dtype=float))
-    return CalibratedModel(model, iso)
+    raw = model.predict_proba(calib)
+    outcome = calib[target].to_numpy(dtype=float)
+    iso = fit_isotonic(raw, outcome)
+    ic = float(pd.Series(raw).corr(pd.Series(outcome), method="spearman"))
+    return CalibratedModel(model, iso, calibration_ic=ic)
 
 
 @dataclass(frozen=True, slots=True)
