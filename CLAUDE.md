@@ -116,28 +116,26 @@ Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / 
 - [x] M3 Features + macro
 - [x] M4 Signals + backtest
 - [x] M5 Risk & sizing
-- [ ] M6 AI explain
+- [x] M6 AI explain
 - [ ] M7 Frontend
 - [ ] M8 Wrap-up
 
 Update this list when a milestone is finished.
 
-### Work in progress (branch `m5-risk`, 2026-11-28)
+### Work in progress (branch `m6-api-llm`, 2026-11-28)
 
-M4 closed: model selection run 2 selected no return model, return holdout
-(2023+) deliberately unopened, ADR-020 (forecast risk, not returns).
-M5 done: `copilot/risk/` (VaR/CVaR, vol targeting, capped Kelly, ATR stops,
-portfolio constraints) and `signals@2` with risk on every signal (migration
-0017, CHECK `signals_carry_risk`). Local DB migrated to 0017.
+M6 done: REST API (tickers, signals, backtests, watchlists), `/v1/explain`
+over SSE with a free local LLM (Ollama, `qwen3:4b`, no paid API by user
+decision), analysis tools, structured output, grounding check, load
+shedding, outbox + `/v1/events`, nightly data quality audit. ADR-014 and
+ADR-018. Local DB migrated to 0022.
 
-Fixed after the first real run: the signal job scored non-members (ETFs,
-reused tickers), now only point-in-time index members (479 on 2025-11-24, all
-with a sector). `lgbm@1` gives every member the base rate (0.476) because its
-calibration-slice rank IC is negative (-0.085); the job logs
-`signals_model_uninformative`. That is the honest output, not a bug.
+Local data is old: signals end 2025-11-24 (253 sessions stale), only
+AAPL/MSFT/SPY have bars near today. Rerun ingestion and the signal job
+before any demo.
 
-Next: PRs for `m4-ml-quality` (3 docs commits) and `m5-risk` into `main`,
-then M6.
+Next: PRs for `m4-ml-quality`, `m5-risk` and `m6-api-llm` into `main`,
+then M7.
 
 Free-tier facts learned: Finnhub free news covers only the trailing year;
 FRED caps 2,000 vintage dates per request; Tiingo also caps 500 symbols/month.
