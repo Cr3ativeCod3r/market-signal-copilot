@@ -3,6 +3,7 @@ import { MODELS } from "../api/signals";
 import { useBars, useTicker, useTickerNews, useTickerSignal } from "../api/tickers";
 import { CandleChart } from "../components/CandleChart";
 import { NewsList } from "../components/NewsList";
+import { RiskPanel } from "../components/RiskPanel";
 import { StalenessBadge } from "../components/StalenessBadge";
 import { Loading, ProblemNotice } from "../components/States";
 
@@ -66,7 +67,7 @@ export function TickerPage() {
           ) : signal.isError ? (
             <ProblemNotice error={signal.error} />
           ) : (
-            <p className="muted">Signal: {signal.data.signal.direction}</p>
+            <RiskPanel facts={signal.data} />
           )}
         </aside>
       </div>
