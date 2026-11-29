@@ -24,7 +24,10 @@ export function stubApi(
   routes: Record<string, (request: Request) => Response | Promise<Response>>,
 ): ReturnType<typeof vi.fn> {
   const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(new URL(String(input), "http://test"), init);
+    // Drop the AbortSignal: jsdom's and Node's signal classes don't mix in Request.
+    const { signal: _signal, ...rest } = init ?? {};
+    void _signal;
+    const request = new Request(new URL(String(input), "http://test"), rest);
     const key = `${request.method} ${new URL(request.url).pathname}`;
     const handler = routes[key];
     if (!handler) return json(404, { title: "Not Found", status: 404, detail: `No stub for ${key}` });
