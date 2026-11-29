@@ -12,6 +12,7 @@ import {
   useWatchlists,
 } from "../api/watchlists";
 import { Empty, Loading, ProblemNotice } from "../components/States";
+import { useSingleFlight } from "../lib/useSingleFlight";
 
 function parseSymbols(text: string): string[] {
   return text
@@ -25,9 +26,15 @@ function NewWatchlist({ onCreated }: { onCreated: (id: number) => void }) {
   const create = useCreateWatchlist(key);
   const [name, setName] = useState("");
   const [symbols, setSymbols] = useState("");
+  const once = useSingleFlight();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    create.mutate({ name, symbols: parseSymbols(symbols) }, { onSuccess: (w) => onCreated(w.id) });
+    once((done) =>
+      create.mutate(
+        { name, symbols: parseSymbols(symbols) },
+        { onSuccess: (w) => onCreated(w.id), onSettled: done },
+      ),
+    );
   };
   return (
     <form className="form" onSubmit={submit} aria-labelledby="new-watchlist">

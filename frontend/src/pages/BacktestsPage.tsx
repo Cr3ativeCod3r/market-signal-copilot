@@ -5,6 +5,7 @@ import type { BacktestCreate, BacktestDetail } from "../api/types";
 import { BacktestResult } from "../components/BacktestResult";
 import { Loading, ProblemNotice } from "../components/States";
 import { pct } from "../lib/format";
+import { useSingleFlight } from "../lib/useSingleFlight";
 
 const STATUS: Record<string, string> = {
   queued: "Queued: the worker picks it up within a minute.",
@@ -19,9 +20,12 @@ function NewBacktest({ onCreated }: { onCreated: (id: number) => void }) {
   const create = useCreateBacktest(key);
   const [form, setForm] = useState<BacktestCreate>({ snapshot_id: "", strategy: "lgbm", top_n: 10, seed: 0 });
 
+  const once = useSingleFlight();
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    create.mutate(form, { onSuccess: (created) => onCreated(created.id) });
+    once((done) =>
+      create.mutate(form, { onSuccess: (created) => onCreated(created.id), onSettled: done }),
+    );
   };
 
   return (

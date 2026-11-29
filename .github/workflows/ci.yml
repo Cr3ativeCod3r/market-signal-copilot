@@ -75,3 +75,12 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Install Playwright's Chromium
+        run: npx playwright install --with-deps chromium --only-shell
+      - name: End-to-end flows
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: frontend/test-results
