@@ -2,6 +2,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { MODELS } from "../api/signals";
 import { useBars, useTicker, useTickerNews, useTickerSignal } from "../api/tickers";
 import { CandleChart } from "../components/CandleChart";
+import { ExplainPanel } from "../components/ExplainPanel";
 import { NewsList } from "../components/NewsList";
 import { RiskPanel } from "../components/RiskPanel";
 import { StalenessBadge } from "../components/StalenessBadge";
@@ -71,6 +72,20 @@ export function TickerPage() {
           )}
         </aside>
       </div>
+
+      <section aria-labelledby="explain-title" className="ticker-explain">
+        <h2 id="explain-title" className="section-title">
+          Explanation
+        </h2>
+        <p className="muted">
+          A local language model writes a short note from the figures on this page. Every number in it is checked
+          against our data.
+        </p>
+        <ExplainPanel
+          symbol={t.symbol}
+          sources={{ signal: facts?.signal, risk: facts?.risk, news: news.data }}
+        />
+      </section>
 
       <section aria-labelledby="news-title" className="ticker-news">
         <h2 id="news-title" className="section-title">
