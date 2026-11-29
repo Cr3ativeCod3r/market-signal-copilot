@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     explain_max_tool_rounds: int = Field(
         default=1, description="Model turns that may call tools before it must answer."
     )
+    explain_prefetch_tools: list[str] = Field(
+        default=["get_signal", "get_risk", "get_news", "get_backtest"],
+        description="Tools the service reads before the model starts; the rest the model may call.",
+    )
     explain_gather_max_tokens: int = Field(
         default=256, description="Output cap for a tool-picking turn; its prose is discarded."
     )

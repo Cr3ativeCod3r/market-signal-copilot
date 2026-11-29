@@ -118,6 +118,7 @@ async def explain(
         request.app.state.llm,
         max_tool_rounds=settings.explain_max_tool_rounds,
         gather_max_tokens=settings.explain_gather_max_tokens,
+        prefetch=settings.explain_prefetch_tools,
     )
     sessions = request.app.state.sessions
 

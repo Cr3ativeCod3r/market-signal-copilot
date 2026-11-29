@@ -2,11 +2,12 @@
 
 Two phases, both streamed:
 
-1. **Gather.** The service reads ``get_signal`` and ``get_risk`` itself
-   (every answer needs them, and asking the model to request them costs
-   a whole model turn). The model then gets short, token-capped turns
-   in which it may call ``get_news`` or ``get_backtest``. Each call is
-   reported as a ``ToolUsed`` event.
+1. **Gather.** The service reads the tools itself before the model
+   starts: by default all four. Measured with ``scripts/eval_grounding.py``,
+   letting a small local model pick its tools cost a full model turn and
+   it still asked for news in 0 of 12 cases, news questions included.
+   Tools left out of ``prefetch`` are offered to the model in short,
+   token-capped turns. Every call is reported as a ``ToolUsed`` event.
 2. **Answer.** With tools off, the model writes the explanation as JSON
    in the ``Explanation`` schema. Its tokens stream as ``Token`` events.
    The answer is validated; a rejected one gets one repair attempt with
@@ -20,7 +21,7 @@ them.
 
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -63,8 +64,12 @@ invalidation and stance. Use only the tool results above and quote their
 numbers exactly; do no arithmetic. stance is "supports", "mixed" or
 "contradicts": whether the news and backtest support the signal."""
 
-PREFETCHED = ("get_signal", "get_risk")
-"""Read by the service before the model starts: every explanation needs them."""
+ALL_TOOLS = ("get_signal", "get_risk", "get_news", "get_backtest")
+"""The default prefetch: the service reads every tool before the model starts."""
+
+
+def prefetch_args(name: str, symbol: str) -> dict[str, Any]:
+    return {} if name == "get_backtest" else {"symbol": symbol}
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,9 +136,7 @@ def user_prompt(symbol: str, question: str | None, facts: dict[str, Any]) -> str
     ask = question.strip() if question else "Why is the signal what it is, and what are the risks?"
     return (
         f"Stock: {symbol}\nQuestion: {ask}\n\n"
-        f"Tool results already gathered:\n{json.dumps(facts, indent=1)}\n\n"
-        "If the question needs news or backtest results, call get_news or "
-        "get_backtest now. Otherwise reply only: ready."
+        f"Tool results already gathered:\n{json.dumps(facts, indent=1)}"
     )
 
 
@@ -143,10 +146,18 @@ def answer_text(explanation: Explanation) -> str:
 
 
 class Explainer:
-    def __init__(self, llm: LLMProvider, *, max_tool_rounds: int, gather_max_tokens: int) -> None:
+    def __init__(
+        self,
+        llm: LLMProvider,
+        *,
+        max_tool_rounds: int,
+        gather_max_tokens: int,
+        prefetch: Sequence[str] = ALL_TOOLS,
+    ) -> None:
         self._llm = llm
         self._max_tool_rounds = max_tool_rounds
         self._gather_max_tokens = gather_max_tokens
+        self._prefetch_tools = tuple(prefetch)
 
     async def explain(
         self, ctx: ToolContext, symbol: str, question: str | None = None
@@ -186,10 +197,11 @@ class Explainer:
         hundreds of tokens of preamble) to learn what we already know it
         needs. Reading them here takes milliseconds.
         """
-        for name in PREFETCHED:
-            outcome = await run_tool(ctx, ToolCall(f"prefetch_{name}", name, {"symbol": symbol}))
+        for name in self._prefetch_tools:
+            args = prefetch_args(name, symbol)
+            outcome = await run_tool(ctx, ToolCall(f"prefetch_{name}", name, args))
             error = outcome.result.content if outcome.result.is_error else None
-            yield ToolUsed(name, {"symbol": symbol}, error is None, error, by_service=True)
+            yield ToolUsed(name, args, error is None, error, by_service=True)
             if outcome.data is not None:
                 data = outcome.data.model_dump(mode="json")
                 run.outputs.append(data)
@@ -204,7 +216,15 @@ class Explainer:
         tools. Whatever prose the model writes here is discarded, so
         there is no point letting it write much.
         """
-        tools = [t for t in tool_specs() if t.name not in PREFETCHED]
+        tools = [t for t in tool_specs() if t.name not in self._prefetch_tools]
+        if not tools:
+            return
+        names = " or ".join(t.name for t in tools)
+        run.conversation = run.conversation.add(
+            UserMessage(
+                f"If the question needs more data, call {names} now. Otherwise reply: ready."
+            )
+        )
         for _ in range(self._max_tool_rounds):
             turn = await self._turn(
                 run.conversation, tools=tools, max_tokens=self._gather_max_tokens

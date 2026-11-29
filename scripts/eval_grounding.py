@@ -112,13 +112,7 @@ async def scripted_llm(ctx: ToolContext, symbol: str, invent: bool) -> FakeLLM:
         "invalidation": [f"A close below the stop at {risk.get('stop_price')} voids it."],
         "stance": "mixed",
     }
-    news = (ToolCall("call_0", "get_news", {"symbol": symbol}),)
-    return FakeLLM(
-        [
-            AssistantTurn("", news, "tool_use"),
-            AssistantTurn(json.dumps(answer), (), "end_turn"),
-        ]
-    )
+    return FakeLLM([AssistantTurn(json.dumps(answer), (), "end_turn")])
 
 
 async def run_case(
@@ -141,6 +135,7 @@ async def run_case(
             model,
             max_tool_rounds=settings.explain_max_tool_rounds,
             gather_max_tokens=settings.explain_gather_max_tokens,
+            prefetch=settings.explain_prefetch_tools,
         )
         started = time.perf_counter()
         async for event in explainer.explain(ctx, symbol, question):
@@ -228,9 +223,9 @@ def report(results: list[CaseResult], mode: str, model: str) -> str:
         "How to read it: *grounded* means every number and date in the answer was",
         "found in a tool result the model saw (see `copilot/domain/grounding.py`). It",
         "says the model did not invent a figure, not that each sentence uses the right",
-        "one. get_signal and get_risk are read by the service for every case; the",
-        "tools column lists what the model asked for on top. TTFT is measured to",
-        "the first answer token.",
+        "one. The service reads the prefetched tools for every case; the tools",
+        "column lists what the model asked for on top. TTFT is measured to the",
+        "first answer token.",
     ]
     if mode == "fake":
         lines += [
