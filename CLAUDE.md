@@ -117,25 +117,23 @@ Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / 
 - [x] M4 Signals + backtest
 - [x] M5 Risk & sizing
 - [x] M6 AI explain
-- [ ] M7 Frontend
+- [x] M7 Frontend
 - [ ] M8 Wrap-up
 
 Update this list when a milestone is finished.
 
-### Work in progress (branch `m6-api-llm`, 2026-11-28)
+### Work in progress (branch `m7-web`, 2026-11-29)
 
-M6 done: REST API (tickers, signals, backtests, watchlists), `/v1/explain`
-over SSE with a free local LLM (Ollama, `qwen3:4b`, no paid API by user
-decision), analysis tools, structured output, grounding check, load
-shedding, outbox + `/v1/events`, nightly data quality audit. ADR-014 and
-ADR-018. Local DB migrated to 0022.
+M6 done and pushed (`m6-api-llm`): API, `/v1/explain` with a free local LLM
+(Ollama `qwen3:4b`, no paid API by user decision). The service prefetches all
+four tools; measured TTFT 2.6 s p50 / 3.5 s p95, 11/12 answers fully grounded.
 
-Local data is old: signals end 2025-11-24 (253 sessions stale), only
-AAPL/MSFT/SPY have bars near today. Rerun ingestion and the signal job
-before any demo.
+M7 done on `m7-web` (branched from `m6-api-llm`): React app in `frontend/`
+(signals, ticker page with provenance-marked explanation, backtests,
+watchlists with ETag conflicts, data quality, live refresh via `/v1/events`),
+OpenAPI types + oasdiff in CI, 3 Playwright flows. ADR-013.
 
-Next: PRs for `m4-ml-quality`, `m5-risk` and `m6-api-llm` into `main`,
-then M7.
+Next: PRs `m5-risk` -> `m6-api-llm` -> `m7-web` into `main`, then M8.
 
 Free-tier facts learned: Finnhub free news covers only the trailing year;
 FRED caps 2,000 vintage dates per request; Tiingo also caps 500 symbols/month.

@@ -28,7 +28,8 @@ The core thesis: **raw market data is an immutable, bitemporal system of record.
 | Retry storms, circuit breakers, token buckets (ch. 2) | Free data APIs allow as little as 25–1000 requests per day | Per-provider token bucket in Redis, backoff with jitter, circuit breaker, provider fallback chain. `/explain` sheds load: over the cap, 503 + `Retry-After` at once | [005](docs/adr/005-overload-protection.md) |
 | Network calls are not function calls (ch. 5, 9) | Timeouts with unknown outcomes, partial failures | Explicit timeouts, typed transient/permanent errors, retries for idempotent calls only | [004](docs/adr/004-network-failures.md) |
 | Percentiles and tail latency amplification (ch. 2) | One slow upstream call slows the whole user request | No external API on a user request path. SLOs defined at p95/p99 | [003](docs/adr/003-nonfunctional-requirements.md) |
-| End-to-end idempotency (ch. 13) | Double clicks and retries starting duplicate backtests | `Idempotency-Key` generated in React, enforced by a `UNIQUE` constraint in Postgres | [008](docs/adr/008-idempotent-writes.md) |
+| End-to-end idempotency (ch. 13) | Double clicks and retries starting duplicate backtests | `Idempotency-Key` created when the form opens in React, enforced by a `UNIQUE` constraint in Postgres. A browser test caught a double click getting past the disabled button; the key still made it one backtest | [008](docs/adr/008-idempotent-writes.md) |
+| Lost updates and compare-and-set (ch. 8) | Two tabs saving the same watchlist, one silently erasing the other | Version as `ETag`, `If-Match` required, `UPDATE ... WHERE version = ...`; on 412 the UI shows both versions and lets the user choose | [013](docs/adr/013-optimistic-concurrency.md) |
 | Leases and fencing tokens (ch. 9) | A paused "zombie" worker overwriting newer results | Redis lease + monotonically increasing fencing token checked by the database | [011](docs/adr/011-leases-and-fencing.md) |
 | Batch: immutable inputs, deterministic outputs (ch. 11) | Backtests that can't be reproduced | Backtest = pure function of a content-addressed Parquet snapshot, config, code version and seed. Results cached by that key, never overwritten | [009](docs/adr/009-deterministic-batch.md) |
 | Materialized views (ch. 12) | The signals screen needs one fast read, not five joins | `derived.signal_dashboard`, refreshed `CONCURRENTLY` after each signal run | — |
@@ -52,9 +53,7 @@ Implemented so far:
 - **LLM explanations**, streamed over SSE (`POST /v1/explain`): the service reads four read-only tools and a free local model (Ollama, `qwen3:4b`) writes a thesis, risks and invalidation conditions. Every number in the answer is checked against the tool outputs, and the ones it can't trace are listed. On 12 real cases: 12/12 valid answers, 11/12 fully grounded (151 of 152 numbers), first token after 2.6 s (p50) on a laptop. The first version took 3 minutes; the measurements that got it down, and the trade they forced, are in ADR-018 ([evaluation](docs/ml/grounding-eval.md), [ADR-018](docs/adr/018-llm-grounding-and-ethics.md)).
 - **REST API** for tickers and bars (with staleness), signals (cursor pages), idempotent backtests, watchlists with ETags, change notifications over SSE (`/v1/events`) and the nightly data quality report (`/v1/admin/data-quality`).
 
-Still planned:
-
-- **Web app** (M7): signals screen, explanations, watchlists, data quality screen.
+- **Web app** (React, TypeScript strict): the signals screen with a staleness badge, a ticker page (candles with the signal and its stop, the risk ledger, news, and the explanation with every number marked by where it came from), backtests next to SPY, watchlists with conflict handling, the data quality report, and live refresh when the worker publishes a new session. Types are generated from the API's OpenAPI document, and CI fails on a breaking API change.
 
 ## Architecture
 
@@ -93,7 +92,9 @@ uv run copilot rebuild --from 2024-01-02     # drop + rebuild derived data offli
 
 Explanations need [Ollama](https://ollama.com) running locally with a tool-calling model: `ollama pull qwen3:4b` (free, about 2.5 GB). Everything else works without it.
 
-A backtest needs about two years of features before its first out-of-sample session: `uv run copilot backtest run --snapshot <id>`. Tests: `make lint` and `make test` (integration tests start containers).
+Web app: `make web`, then open http://localhost:5173 (it proxies `/v1` to the API on :8000).
+
+A backtest needs about two years of features before its first out-of-sample session: `uv run copilot backtest run --snapshot <id>`. Tests: `make lint` and `make test` (integration tests start containers); web: `make web-lint`, `make web-test`, and `npm run e2e` in `frontend/` for the browser flows.
 
 ## Data sources
 
@@ -137,7 +138,7 @@ Knowing when *not* to use a tool matters as much as knowing the tool.
 - [x] M4 Signals and walk-forward backtests ([results](docs/results/backtest.md), [model selection](docs/results/ml-research.md), [volatility](docs/results/volatility.md))
 - [x] M5 Risk and position sizing
 - [x] M6 API and LLM explanations ([grounding evaluation](docs/ml/grounding-eval.md))
-- [ ] M7 Frontend
+- [x] M7 Web app
 - [ ] M8 Load tests, measured results, final docs
 
 ## Disclaimer
