@@ -673,3 +673,13 @@
   font-size: 0.75rem;
   color: var(--ink-muted);
 }
+
+.live-notice {
+  margin: 0;
+  font-size: var(--step--1);
+  color: var(--source);
+}
+
+.live-notice:not(:empty) {
+  margin-bottom: var(--space-3);
+}

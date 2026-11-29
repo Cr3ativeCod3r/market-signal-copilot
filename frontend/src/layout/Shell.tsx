@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { useServerEvents } from "../api/events";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 
 const LINKS = [
@@ -9,6 +10,7 @@ const LINKS = [
 ];
 
 export function Shell() {
+  const notice = useServerEvents();
   return (
     <div className="shell">
       <header className="shell-side">
@@ -29,6 +31,9 @@ export function Shell() {
         </p>
       </header>
       <main className="shell-main">
+        <p className="live-notice" role="status" aria-live="polite">
+          {notice}
+        </p>
         <ErrorBoundary>
           <Outlet />
         </ErrorBoundary>
