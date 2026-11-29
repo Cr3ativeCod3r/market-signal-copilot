@@ -501,6 +501,47 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HeadlineFacts": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
+          "sentiment": {
+            "title": "Sentiment",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "publisher",
+          "published_at",
+          "label",
+          "sentiment"
+        ],
+        "title": "HeadlineFacts",
+        "type": "object"
+      },
       "LiveResponse": {
         "properties": {
           "status": {
@@ -511,6 +552,72 @@
           }
         },
         "title": "LiveResponse",
+        "type": "object"
+      },
+      "NewsFacts": {
+        "properties": {
+          "article_count": {
+            "title": "Article Count",
+            "type": "integer"
+          },
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "headlines": {
+            "description": "Newest first, capped.",
+            "items": {
+              "$ref": "#/components/schemas/HeadlineFacts"
+            },
+            "title": "Headlines",
+            "type": "array"
+          },
+          "mean_sentiment": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Sentiment"
+          },
+          "negative_count": {
+            "title": "Negative Count",
+            "type": "integer"
+          },
+          "neutral_count": {
+            "title": "Neutral Count",
+            "type": "integer"
+          },
+          "positive_count": {
+            "title": "Positive Count",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "since",
+          "as_of",
+          "article_count",
+          "positive_count",
+          "negative_count",
+          "neutral_count",
+          "mean_sentiment",
+          "headlines"
+        ],
+        "title": "NewsFacts",
         "type": "object"
       },
       "ReadyResponse": {
@@ -664,6 +771,188 @@
         "title": "Risk",
         "type": "object"
       },
+      "RiskFacts": {
+        "properties": {
+          "as_of_date": {
+            "description": "Session the risk numbers were computed for.",
+            "format": "date",
+            "title": "As Of Date",
+            "type": "string"
+          },
+          "cvar_1d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean loss on days beyond VaR.",
+            "title": "Cvar 1D"
+          },
+          "drawdown_at_stop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Portfolio share lost if stopped out.",
+            "title": "Drawdown At Stop"
+          },
+          "last_bar_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar Date"
+          },
+          "last_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest close, which may postdate as_of_date.",
+            "title": "Last Close"
+          },
+          "signal_sessions_behind": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal Sessions Behind"
+          },
+          "signal_status": {
+            "enum": [
+              "fresh",
+              "delayed",
+              "stale",
+              "missing"
+            ],
+            "title": "Signal Status",
+            "type": "string"
+          },
+          "stop_distance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Distance"
+          },
+          "stop_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Price"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "var_1d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One-day historical VaR as a loss fraction.",
+            "title": "Var 1D"
+          },
+          "var_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Var Confidence"
+          },
+          "vol_forecast": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Annualized volatility forecast.",
+            "title": "Vol Forecast"
+          },
+          "vol_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vol Source"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Suggested fraction of capital after all limits.",
+            "title": "Weight"
+          }
+        },
+        "required": [
+          "symbol",
+          "as_of_date",
+          "signal_status",
+          "signal_sessions_behind",
+          "last_close",
+          "last_bar_date",
+          "weight",
+          "vol_forecast",
+          "vol_source",
+          "var_confidence",
+          "var_1d",
+          "cvar_1d",
+          "stop_price",
+          "stop_distance",
+          "drawdown_at_stop"
+        ],
+        "title": "RiskFacts",
+        "type": "object"
+      },
       "Signal": {
         "properties": {
           "computed_at": {
@@ -761,6 +1050,180 @@
           "computed_at"
         ],
         "title": "Signal",
+        "type": "object"
+      },
+      "SignalFacts": {
+        "properties": {
+          "as_of_date": {
+            "format": "date",
+            "title": "As Of Date",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "long",
+              "neutral",
+              "avoid"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "incomplete": {
+            "description": "Some inputs (prices, news, macro) were missing.",
+            "title": "Incomplete",
+            "type": "boolean"
+          },
+          "last_bar_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar Date"
+          },
+          "last_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest close, which may postdate the signal.",
+            "title": "Last Close"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "momentum_12_1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Momentum 12 1"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "news_sentiment": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "News Sentiment"
+          },
+          "prob": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calibrated probability of beating the benchmark.",
+            "title": "Prob"
+          },
+          "rsi_14": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rsi 14"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector"
+          },
+          "signal_sessions_behind": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Closed NYSE sessions since as_of_date.",
+            "title": "Signal Sessions Behind"
+          },
+          "signal_status": {
+            "description": "fresh, delayed (1 session) or stale: an old signal must be said to be old.",
+            "enum": [
+              "fresh",
+              "delayed",
+              "stale",
+              "missing"
+            ],
+            "title": "Signal Status",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "volatility_21d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility 21D"
+          }
+        },
+        "required": [
+          "symbol",
+          "name",
+          "sector",
+          "as_of_date",
+          "model_version",
+          "signal_status",
+          "signal_sessions_behind",
+          "direction",
+          "score",
+          "prob",
+          "incomplete",
+          "last_close",
+          "last_bar_date",
+          "momentum_12_1",
+          "rsi_14",
+          "volatility_21d",
+          "news_sentiment"
+        ],
+        "title": "SignalFacts",
         "type": "object"
       },
       "SignalList": {
@@ -947,6 +1410,23 @@
           "staleness"
         ],
         "title": "Ticker",
+        "type": "object"
+      },
+      "TickerSignal": {
+        "description": "The same facts the explanation model reads, so the page and the note agree.",
+        "properties": {
+          "risk": {
+            "$ref": "#/components/schemas/RiskFacts"
+          },
+          "signal": {
+            "$ref": "#/components/schemas/SignalFacts"
+          }
+        },
+        "required": [
+          "signal",
+          "risk"
+        ],
+        "title": "TickerSignal",
         "type": "object"
       },
       "ValidationError": {
@@ -1612,6 +2092,124 @@
           }
         },
         "summary": "Get Bars",
+        "tags": [
+          "tickers"
+        ]
+      }
+    },
+    "/v1/tickers/{symbol}/news": {
+      "get": {
+        "description": "Recent headlines known by now, with FinBERT sentiment and counts.",
+        "operationId": "get_ticker_news_v1_tickers__symbol__news_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Look-back in calendar days.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "description": "Look-back in calendar days.",
+              "maximum": 30,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsFacts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown symbol"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Ticker News",
+        "tags": [
+          "tickers"
+        ]
+      }
+    },
+    "/v1/tickers/{symbol}/signal": {
+      "get": {
+        "description": "The newest signal for one stock, its risk and size, and how old it is.",
+        "operationId": "get_ticker_signal_v1_tickers__symbol__signal_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Model version, e.g. lgbm@1.",
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "default": "baseline@1",
+              "description": "Model version, e.g. lgbm@1.",
+              "title": "Model",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TickerSignal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown symbol or no signal"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Ticker Signal",
         "tags": [
           "tickers"
         ]

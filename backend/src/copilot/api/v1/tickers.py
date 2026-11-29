@@ -9,6 +9,17 @@ from pydantic import BaseModel, Field
 
 from copilot.api.deps import CalendarDep, ClockDep, SessionDep, SettingsDep
 from copilot.api.v1.schemas import Staleness
+from copilot.services.analysis_tools import (
+    NewsFacts,
+    NewsInput,
+    RiskFacts,
+    SignalFacts,
+    SymbolInput,
+    ToolContext,
+    get_news,
+    get_risk,
+    get_signal,
+)
 from copilot.services.market import MarketData
 
 router = APIRouter(prefix="/v1/tickers", tags=["tickers"])
@@ -102,3 +113,65 @@ async def get_bars(
         data_as_of=view.freshness.data_as_of,
         staleness=Staleness.of(view.freshness),
     )
+
+
+def _facts_context(
+    session: SessionDep,
+    clock: ClockDep,
+    calendar: CalendarDep,
+    settings: SettingsDep,
+    signal_model: str,
+    max_headlines: int,
+) -> ToolContext:
+    return ToolContext(
+        session=session,
+        clock=clock,
+        calendar=calendar,
+        signal_model=signal_model,
+        sentiment_model=settings.sentiment_model_version,
+        news_days=settings.explain_news_days,
+        max_headlines=max_headlines,
+    )
+
+
+class TickerSignal(BaseModel):
+    """The same facts the explanation model reads, so the page and the note agree."""
+
+    signal: SignalFacts
+    risk: RiskFacts
+
+
+@router.get("/{symbol}/signal", responses={404: {"description": "Unknown symbol or no signal"}})
+async def get_ticker_signal(
+    symbol: str,
+    session: SessionDep,
+    clock: ClockDep,
+    calendar: CalendarDep,
+    settings: SettingsDep,
+    model: Annotated[str, Query(description="Model version, e.g. lgbm@1.")] = "baseline@1",
+) -> TickerSignal:
+    """The newest signal for one stock, its risk and size, and how old it is."""
+    ctx = _facts_context(session, clock, calendar, settings, model, 0)
+    args = SymbolInput(symbol=symbol)
+    return TickerSignal(signal=await get_signal(ctx, args), risk=await get_risk(ctx, args))
+
+
+@router.get("/{symbol}/news", responses={404: {"description": "Unknown symbol"}})
+async def get_ticker_news(
+    symbol: str,
+    session: SessionDep,
+    clock: ClockDep,
+    calendar: CalendarDep,
+    settings: SettingsDep,
+    days: Annotated[int, Query(ge=1, le=30, description="Look-back in calendar days.")] = 7,
+) -> NewsFacts:
+    """Recent headlines known by now, with FinBERT sentiment and counts."""
+    ctx = _facts_context(
+        session,
+        clock,
+        calendar,
+        settings,
+        settings.explain_signal_model,
+        settings.api_page_size_max,
+    )
+    return await get_news(ctx, NewsInput(symbol=symbol, days=days))

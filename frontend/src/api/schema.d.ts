@@ -227,6 +227,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tickers/{symbol}/news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ticker News
+         * @description Recent headlines known by now, with FinBERT sentiment and counts.
+         */
+        get: operations["get_ticker_news_v1_tickers__symbol__news_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tickers/{symbol}/signal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ticker Signal
+         * @description The newest signal for one stock, its risk and size, and how old it is.
+         */
+        get: operations["get_ticker_signal_v1_tickers__symbol__signal_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/watchlists": {
         parameters: {
             query?: never;
@@ -514,6 +554,22 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HeadlineFacts */
+        HeadlineFacts: {
+            /** Label */
+            label: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Publisher */
+            publisher: string | null;
+            /** Sentiment */
+            sentiment: number;
+            /** Title */
+            title: string;
+        };
         /** LiveResponse */
         LiveResponse: {
             /**
@@ -522,6 +578,36 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** NewsFacts */
+        NewsFacts: {
+            /** Article Count */
+            article_count: number;
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Headlines
+             * @description Newest first, capped.
+             */
+            headlines: components["schemas"]["HeadlineFacts"][];
+            /** Mean Sentiment */
+            mean_sentiment: number | null;
+            /** Negative Count */
+            negative_count: number;
+            /** Neutral Count */
+            neutral_count: number;
+            /** Positive Count */
+            positive_count: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Symbol */
+            symbol: string;
         };
         /** ReadyResponse */
         ReadyResponse: {
@@ -574,6 +660,64 @@ export interface components {
              */
             weight: number | null;
         };
+        /** RiskFacts */
+        RiskFacts: {
+            /**
+             * As Of Date
+             * Format: date
+             * @description Session the risk numbers were computed for.
+             */
+            as_of_date: string;
+            /**
+             * Cvar 1D
+             * @description Mean loss on days beyond VaR.
+             */
+            cvar_1d: number | null;
+            /**
+             * Drawdown At Stop
+             * @description Portfolio share lost if stopped out.
+             */
+            drawdown_at_stop: number | null;
+            /** Last Bar Date */
+            last_bar_date: string | null;
+            /**
+             * Last Close
+             * @description Newest close, which may postdate as_of_date.
+             */
+            last_close: number | null;
+            /** Signal Sessions Behind */
+            signal_sessions_behind: number | null;
+            /**
+             * Signal Status
+             * @enum {string}
+             */
+            signal_status: "fresh" | "delayed" | "stale" | "missing";
+            /** Stop Distance */
+            stop_distance: number | null;
+            /** Stop Price */
+            stop_price: number | null;
+            /** Symbol */
+            symbol: string;
+            /**
+             * Var 1D
+             * @description One-day historical VaR as a loss fraction.
+             */
+            var_1d: number | null;
+            /** Var Confidence */
+            var_confidence: number | null;
+            /**
+             * Vol Forecast
+             * @description Annualized volatility forecast.
+             */
+            vol_forecast: number | null;
+            /** Vol Source */
+            vol_source: string | null;
+            /**
+             * Weight
+             * @description Suggested fraction of capital after all limits.
+             */
+            weight: number | null;
+        };
         /** Signal */
         Signal: {
             /**
@@ -609,6 +753,65 @@ export interface components {
             sector: string | null;
             /** Symbol */
             symbol: string;
+        };
+        /** SignalFacts */
+        SignalFacts: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "neutral" | "avoid";
+            /**
+             * Incomplete
+             * @description Some inputs (prices, news, macro) were missing.
+             */
+            incomplete: boolean;
+            /** Last Bar Date */
+            last_bar_date: string | null;
+            /**
+             * Last Close
+             * @description Newest close, which may postdate the signal.
+             */
+            last_close: number | null;
+            /** Model Version */
+            model_version: string;
+            /** Momentum 12 1 */
+            momentum_12_1: number | null;
+            /** Name */
+            name: string;
+            /** News Sentiment */
+            news_sentiment: number | null;
+            /**
+             * Prob
+             * @description Calibrated probability of beating the benchmark.
+             */
+            prob: number | null;
+            /** Rsi 14 */
+            rsi_14: number | null;
+            /** Score */
+            score: number;
+            /** Sector */
+            sector: string | null;
+            /**
+             * Signal Sessions Behind
+             * @description Closed NYSE sessions since as_of_date.
+             */
+            signal_sessions_behind: number | null;
+            /**
+             * Signal Status
+             * @description fresh, delayed (1 session) or stale: an old signal must be said to be old.
+             * @enum {string}
+             */
+            signal_status: "fresh" | "delayed" | "stale" | "missing";
+            /** Symbol */
+            symbol: string;
+            /** Volatility 21D */
+            volatility_21d: number | null;
         };
         /** SignalList */
         SignalList: {
@@ -682,6 +885,14 @@ export interface components {
             staleness: components["schemas"]["Staleness"];
             /** Symbol */
             symbol: string;
+        };
+        /**
+         * TickerSignal
+         * @description The same facts the explanation model reads, so the page and the note agree.
+         */
+        TickerSignal: {
+            risk: components["schemas"]["RiskFacts"];
+            signal: components["schemas"]["SignalFacts"];
         };
         /** ValidationError */
         ValidationError: {
@@ -1120,6 +1331,88 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_ticker_news_v1_tickers__symbol__news_get: {
+        parameters: {
+            query?: {
+                /** @description Look-back in calendar days. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsFacts"];
+                };
+            };
+            /** @description Unknown symbol */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ticker_signal_v1_tickers__symbol__signal_get: {
+        parameters: {
+            query?: {
+                /** @description Model version, e.g. lgbm@1. */
+                model?: string;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TickerSignal"];
+                };
+            };
+            /** @description Unknown symbol or no signal */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
