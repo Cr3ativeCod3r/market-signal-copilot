@@ -683,3 +683,8 @@
 .live-notice:not(:empty) {
   margin-bottom: var(--space-3);
 }
+
+.dq-counts {
+  max-width: 68ch;
+  margin-bottom: var(--space-5);
+}
