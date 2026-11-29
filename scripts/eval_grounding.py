@@ -59,7 +59,7 @@ class CaseResult:
     checked: int = 0
     ungrounded: list[str] = field(default_factory=list)
     tools: list[str] = field(default_factory=list)
-    service_fallback: bool = False
+    model_tools: list[str] = field(default_factory=list)
     retried: bool = False
     ttft: float | None = None
     seconds: float = 0.0
@@ -112,11 +112,10 @@ async def scripted_llm(ctx: ToolContext, symbol: str, invent: bool) -> FakeLLM:
         "invalidation": [f"A close below the stop at {risk.get('stop_price')} voids it."],
         "stance": "mixed",
     }
-    calls = tuple(ToolCall(f"call_{i}", n, {"symbol": symbol}) for i, n in enumerate(names))
+    news = (ToolCall("call_0", "get_news", {"symbol": symbol}),)
     return FakeLLM(
         [
-            AssistantTurn("", calls, "tool_use"),
-            AssistantTurn("Done.", (), "end_turn"),
+            AssistantTurn("", news, "tool_use"),
             AssistantTurn(json.dumps(answer), (), "end_turn"),
         ]
     )
@@ -138,14 +137,19 @@ async def run_case(
             max_headlines=settings.explain_max_headlines,
         )
         model = llm or await scripted_llm(ctx, symbol, invent)
-        explainer = Explainer(model, max_tool_rounds=settings.explain_max_tool_rounds)
+        explainer = Explainer(
+            model,
+            max_tool_rounds=settings.explain_max_tool_rounds,
+            gather_max_tokens=settings.explain_gather_max_tokens,
+        )
         started = time.perf_counter()
         async for event in explainer.explain(ctx, symbol, question):
             if isinstance(event, Token) and result.ttft is None:
                 result.ttft = time.perf_counter() - started
             elif isinstance(event, ToolUsed):
                 result.tools.append(event.name)
-                result.service_fallback |= event.by_service
+                if not event.by_service:
+                    result.model_tools.append(event.name)
             elif isinstance(event, Completed):
                 result.outcome = "completed"
                 result.grounded = event.grounding.grounded
@@ -196,8 +200,7 @@ def report(results: list[CaseResult], mode: str, model: str) -> str:
         f"| Numbers grounded | {numbers - ungrounded}/{numbers}"
         + (f" ({100 * (numbers - ungrounded) / numbers:.1f}%)" if numbers else "")
         + " |",
-        f"| Model called no tool (service fallback) | {pct([r.service_fallback for r in results])}"
-        " |",
+        f"| Model asked for news or a backtest | {pct([bool(r.model_tools) for r in results])} |",
         f"| Time to first token p50 / p95 | {quantile(ttfts, 0.5)} / {quantile(ttfts, 0.95)} |",
         f"| Total time p50 / p95 | {quantile(totals, 0.5)} / {quantile(totals, 0.95)} |",
     ]
@@ -209,14 +212,15 @@ def report(results: list[CaseResult], mode: str, model: str) -> str:
         lines.append(f"| False alarms on grounded answers | {false_alarms} |")
     lines += [
         "",
-        "| Symbol | Question | Outcome | Grounded | Ungrounded numbers | Tools | TTFT | Total |",
+        "| Symbol | Question | Outcome | Grounded | Ungrounded numbers | Model's tools"
+        " | TTFT | Total |",
         "|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         lines.append(
             f"| {r.symbol} | {r.question or '(default)'} | {r.outcome} | "
             f"{'' if r.grounded is None else ('yes' if r.grounded else 'no')} | "
-            f"{', '.join(r.ungrounded)} | {', '.join(r.tools)} | "
+            f"{', '.join(r.ungrounded)} | {', '.join(r.model_tools)} | "
             f"{'' if r.ttft is None else f'{r.ttft:.1f} s'} | {r.seconds:.1f} s |"
         )
     lines += [
@@ -224,7 +228,9 @@ def report(results: list[CaseResult], mode: str, model: str) -> str:
         "How to read it: *grounded* means every number and date in the answer was",
         "found in a tool result the model saw (see `copilot/domain/grounding.py`). It",
         "says the model did not invent a figure, not that each sentence uses the right",
-        "one. TTFT is measured to the first answer token, after the tool phase.",
+        "one. get_signal and get_risk are read by the service for every case; the",
+        "tools column lists what the model asked for on top. TTFT is measured to",
+        "the first answer token.",
     ]
     if mode == "fake":
         lines += [

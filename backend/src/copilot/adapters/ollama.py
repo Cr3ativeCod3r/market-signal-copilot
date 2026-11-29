@@ -144,12 +144,16 @@ class OllamaProvider:
         conversation: Conversation,
         tools: Sequence[ToolSpec],
         output_schema: dict[str, Any] | None,
+        max_tokens: int | None = None,
     ) -> dict[str, Any]:
+        options = dict(self._options)
+        if max_tokens is not None:
+            options["num_predict"] = max_tokens
         body: dict[str, Any] = {
             "model": self._model,
             "messages": messages(conversation),
             "stream": True,
-            "options": self._options,
+            "options": options,
         }
         if tools:
             body["tools"] = tools_payload(tools)
@@ -164,13 +168,14 @@ class OllamaProvider:
         conversation: Conversation,
         tools: Sequence[ToolSpec],
         output_schema: dict[str, Any] | None = None,
+        max_tokens: int | None = None,
     ) -> AsyncIterator[StreamEvent]:
         text: list[str] = []
         raw_calls: list[Any] = []
         final: dict[str, Any] | None = None
         try:
             async with self._client.stream(
-                "POST", ENDPOINT, json=self._body(conversation, tools, output_schema)
+                "POST", ENDPOINT, json=self._body(conversation, tools, output_schema, max_tokens)
             ) as response:
                 if response.status_code >= 400:
                     await response.aread()

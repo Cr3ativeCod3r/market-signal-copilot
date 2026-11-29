@@ -19,6 +19,7 @@ class Call:
     conversation: Conversation
     tools: tuple[ToolSpec, ...]
     output_schema: dict[str, Any] | None
+    max_tokens: int | None = None
 
 
 class FakeLLM:
@@ -38,8 +39,9 @@ class FakeLLM:
         conversation: Conversation,
         tools: Sequence[ToolSpec],
         output_schema: dict[str, Any] | None = None,
+        max_tokens: int | None = None,
     ) -> AsyncIterator[StreamEvent]:
-        self.calls.append(Call(conversation, tuple(tools), output_schema))
+        self.calls.append(Call(conversation, tuple(tools), output_schema, max_tokens))
         if not self._script:
             raise AssertionError(
                 "FakeLLM script exhausted: the service asked for one turn too many"

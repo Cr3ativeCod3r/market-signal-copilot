@@ -225,3 +225,12 @@ async def test_fake_raises_scripted_errors_and_detects_extra_turns() -> None:
         await collect(fake)
     with pytest.raises(AssertionError, match="exhausted"):
         await collect(fake)
+
+
+@respx.mock
+async def test_turn_cap_overrides_the_default_output_limit() -> None:
+    route = respx.post(URL).mock(return_value=ndjson(done()))
+
+    await collect(provider(), max_tokens=64)
+
+    assert json.loads(route.calls.last.request.content)["options"]["num_predict"] == 64

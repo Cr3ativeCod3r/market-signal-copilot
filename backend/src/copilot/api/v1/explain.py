@@ -114,7 +114,11 @@ async def explain(
             "The explanation model is busy. Try again shortly.",
             retry_after_seconds=settings.explain_retry_after_seconds,
         )
-    explainer = Explainer(request.app.state.llm, max_tool_rounds=settings.explain_max_tool_rounds)
+    explainer = Explainer(
+        request.app.state.llm,
+        max_tool_rounds=settings.explain_max_tool_rounds,
+        gather_max_tokens=settings.explain_gather_max_tokens,
+    )
     sessions = request.app.state.sessions
 
     async def stream() -> AsyncIterator[str]:

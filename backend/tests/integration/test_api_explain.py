@@ -68,62 +68,61 @@ async def post(
     return response, llm
 
 
-async def test_tools_then_a_grounded_explanation(seeded: None, api_factory: Any) -> None:
-    response, llm = await post(
-        api_factory, [calls("get_signal", "get_risk"), DONE, answer(ANSWER)], question="Why?"
-    )
+async def test_prefetch_tools_then_a_grounded_explanation(seeded: None, api_factory: Any) -> None:
+    response, llm = await post(api_factory, [calls("get_news"), answer(ANSWER)], question="Why?")
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     events = parse_sse(response.text)
     names = [name for name, _ in events]
-    assert names[0] == "started"
-    assert names[1:3] == ["tool", "tool"]
-    assert set(names[3:-1]) == {"token"}
+    assert names[:4] == ["started", "tool", "tool", "tool"]
+    assert set(names[4:-1]) == {"token"}
     assert names[-1] == "explanation"
     assert events[0][1]["disclaimer"].endswith("Not investment advice.")
-    assert all(data["ok"] for name, data in events if name == "tool")
+    tools = [(d["name"], d["ok"], d["by_service"]) for n, d in events if n == "tool"]
+    assert tools == [
+        ("get_signal", True, True),  # read by the service before the model starts
+        ("get_risk", True, True),
+        ("get_news", True, False),  # asked for by the model
+    ]
     assert "".join(d["text"] for n, d in events if n == "token") == json.dumps(ANSWER)
     final = events[-1][1]
     assert final["explanation"]["stance"] == "mixed"
     assert final["grounding"] == {"grounded": True, "checked": 6, "ungrounded": []}
-    # The tool results went back to the model before it answered.
-    answer_call = llm.calls[-1]
+    gather, answer_call = llm.calls
+    # The model only picks extra tools: no prefetched ones, a small output cap.
+    assert {t.name for t in gather.tools} == {"get_news", "get_backtest"}
+    assert gather.max_tokens == 256
+    first = gather.conversation.messages[0]
+    assert isinstance(first, UserMessage)
+    assert "0.5312" in first.text  # the prefetched facts are in the prompt
     assert answer_call.tools == ()
     assert answer_call.output_schema is not None
     assert any(isinstance(m, ToolResults) for m in answer_call.conversation.messages)
 
 
+async def test_model_may_answer_without_extra_tools(seeded: None, api_factory: Any) -> None:
+    response, llm = await post(api_factory, [DONE, answer(ANSWER)])
+
+    events = parse_sse(response.text)
+    assert [d["by_service"] for n, d in events if n == "tool"] == [True, True]
+    assert events[-1][1]["grounding"]["grounded"] is True
+    assert len(llm.calls) == 2
+
+
 async def test_invented_numbers_are_reported(seeded: None, api_factory: Any) -> None:
     made_up = {**ANSWER, "thesis": "The price should reach 120 within a month, score 0.7."}
 
-    response, _ = await post(api_factory, [calls("get_signal", "get_risk"), DONE, answer(made_up)])
+    response, _ = await post(api_factory, [DONE, answer(made_up)])
 
     grounding = parse_sse(response.text)[-1][1]["grounding"]
     assert grounding["grounded"] is False
     assert grounding["ungrounded"] == ["120"]
 
 
-async def test_service_gathers_facts_when_the_model_calls_no_tool(
-    seeded: None, api_factory: Any
-) -> None:
-    response, llm = await post(api_factory, [DONE, answer(ANSWER)])
-
-    events = parse_sse(response.text)
-    tools = [d for n, d in events if n == "tool"]
-    assert [(t["name"], t["by_service"]) for t in tools] == [
-        ("get_signal", True),
-        ("get_risk", True),
-    ]
-    assert events[-1][1]["grounding"]["grounded"] is True
-    prompt = llm.calls[-1].conversation.messages
-    assert any(isinstance(m, UserMessage) and "0.5312" in m.text for m in prompt)
-
-
 async def test_a_malformed_answer_gets_one_repair(seeded: None, api_factory: Any) -> None:
     response, llm = await post(
-        api_factory,
-        [calls("get_signal"), DONE, answer("Sure! The stock is great."), answer(ANSWER)],
+        api_factory, [DONE, answer("Sure! The stock is great."), answer(ANSWER)]
     )
 
     names = [n for n, _ in parse_sse(response.text)]
@@ -135,9 +134,7 @@ async def test_a_malformed_answer_gets_one_repair(seeded: None, api_factory: Any
 
 
 async def test_two_malformed_answers_fail(seeded: None, api_factory: Any) -> None:
-    response, _ = await post(
-        api_factory, [calls("get_signal"), DONE, answer("not json"), answer('{"thesis": 1}')]
-    )
+    response, _ = await post(api_factory, [DONE, answer("not json"), answer('{"thesis": 1}')])
 
     name, data = parse_sse(response.text)[-1]
     assert name == "error"
@@ -147,14 +144,17 @@ async def test_two_malformed_answers_fail(seeded: None, api_factory: Any) -> Non
 async def test_a_tool_error_is_reported_and_the_run_continues(
     seeded: None, api_factory: Any
 ) -> None:
-    bad = AssistantTurn("", (ToolCall("call_0", "get_signal", {"symbol": "TOOLN"}),), "tool_use")
+    bad = AssistantTurn(
+        "", (ToolCall("call_0", "get_backtest", {"run_id": 999_999_999}),), "tool_use"
+    )
 
-    response, _ = await post(api_factory, [bad, calls("get_signal"), DONE, answer(ANSWER)])
+    response, _ = await post(api_factory, [bad, answer(ANSWER)])
 
-    tools = [d for n, d in parse_sse(response.text) if n == "tool"]
-    assert tools[0]["ok"] is False
-    assert "No signal for TOOLN" in tools[0]["error"]
-    assert tools[1]["ok"] is True
+    events = parse_sse(response.text)
+    model_tools = [d for n, d in events if n == "tool" and not d["by_service"]]
+    assert model_tools[0]["ok"] is False
+    assert "No backtest run" in model_tools[0]["error"]
+    assert events[-1][0] == "explanation"
 
 
 async def test_llm_timeout_ends_the_stream_with_a_retryable_error(
@@ -163,8 +163,8 @@ async def test_llm_timeout_ends_the_stream_with_a_retryable_error(
     response, _ = await post(api_factory, [ProviderTimeout("fake", "read timed out")])
 
     events = parse_sse(response.text)
-    assert [n for n, _ in events] == ["started", "error"]
-    assert events[1][1] == {
+    assert [n for n, _ in events] == ["started", "tool", "tool", "error"]
+    assert events[-1][1] == {
         "code": "llm_timeout",
         "detail": "The language model failed: read timed out",
         "retryable": True,
@@ -200,7 +200,7 @@ class GatedLLM(FakeLLM):
 
 
 async def test_requests_over_the_cap_are_shed(seeded: None, api_factory: Any) -> None:
-    llm = GatedLLM([calls("get_signal", "get_risk"), DONE, answer(ANSWER)] * 2)
+    llm = GatedLLM([DONE, answer(ANSWER)] * 2)
     app = api_factory(
         NOW,
         llm=llm,
