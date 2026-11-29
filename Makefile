@@ -1,4 +1,4 @@
-.PHONY: help up down logs migrate lint fmt test test-unit rebuild-derived
+.PHONY: help up down logs migrate lint fmt test test-unit rebuild-derived web web-lint web-test
 
 help:  ## Show available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -29,3 +29,12 @@ test-unit:  ## Unit tests only
 
 rebuild-derived:  ## Drop and rebuild derived data from raw, offline (FROM=2015-01-01)
 	cd backend && uv run copilot rebuild --from $(or $(FROM),2015-01-01)
+
+web:  ## Start the web app on :5173 (proxies /v1 to the API on :8000)
+	cd frontend && npm run dev
+
+web-lint:  ## ESLint + TypeScript strict
+	cd frontend && npm run lint
+
+web-test:  ## Frontend unit tests (Vitest)
+	cd frontend && npm test

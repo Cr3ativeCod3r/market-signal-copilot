@@ -1,0 +1,37 @@
+/* Design tokens. One idea carries the visual identity: provenance.
+   Numbers that come from our data are marked in "source" blue; numbers
+   no tool returned are marked in "unsourced" red, like a proofreader's
+   squiggle. Everything else stays quiet. */
+:root {
+  --paper: #f3f5f2;
+  --panel: #ffffff;
+  --ink: #1f2a33;
+  --ink-muted: #56636e;
+  --rule: #d5dbd6;
+  --source: #2f5da8;
+  --source-wash: #e6edf8;
+  --unsourced: #b3261e;
+  --unsourced-wash: #fbe9e7;
+  --stale: #a86a00;
+  --stale-wash: #fbf0dc;
+  --long: #2e7d4f;
+  --avoid: #9a3b3b;
+
+  --font-ui: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-note: "Source Serif 4", Georgia, "Times New Roman", serif;
+
+  /* Type scale: a perfect fourth (1.333) from a 15px base. */
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.25rem;
+  --step-2: 1.667rem;
+  --step-3: 2.222rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 40px;
+  --radius: 3px;
+}
