@@ -1,3 +1,88 @@
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { MODELS } from "../api/signals";
+import { useBars, useTicker, useTickerNews, useTickerSignal } from "../api/tickers";
+import { CandleChart } from "../components/CandleChart";
+import { NewsList } from "../components/NewsList";
+import { StalenessBadge } from "../components/StalenessBadge";
+import { Loading, ProblemNotice } from "../components/States";
+
 export function TickerPage() {
-  return <h1 className="page-title">Ticker</h1>;
+  const { symbol: raw = "" } = useParams();
+  const symbol = raw.toUpperCase();
+  const [params] = useSearchParams();
+  const model = params.get("model") ?? MODELS[0].id;
+  const ticker = useTicker(symbol);
+  const bars = useBars(symbol);
+  const signal = useTickerSignal(symbol, model);
+  const news = useTickerNews(symbol);
+
+  if (ticker.isPending) return <Loading what={symbol} />;
+  if (ticker.isError) return <ProblemNotice error={ticker.error} onRetry={() => void ticker.refetch()} />;
+  const t = ticker.data;
+  const facts = signal.data;
+
+  return (
+    <article className="ticker">
+      <p className="crumb">
+        <Link to="/">Signals</Link>
+      </p>
+      <header className="ticker-head">
+        <h1 className="page-title">
+          {t.symbol} <span className="ticker-name">{t.name}</span>
+        </h1>
+        <p className="muted">
+          {[t.sector, t.exchange, t.is_etf ? "ETF" : null].filter(Boolean).join(", ")}
+        </p>
+      </header>
+      <StalenessBadge staleness={t.staleness} dataAsOf={t.data_as_of ?? null} />
+
+      <div className="ticker-grid">
+        <section aria-labelledby="chart-title" className="ticker-chart">
+          <h2 id="chart-title" className="section-title">
+            Price, last 12 months
+          </h2>
+          {bars.isPending ? (
+            <Loading what="prices" />
+          ) : bars.isError ? (
+            <ProblemNotice error={bars.error} />
+          ) : bars.data.bars.length === 0 ? (
+            <p className="muted">No bars stored for the last year.</p>
+          ) : (
+            <CandleChart
+              bars={bars.data.bars}
+              signalDate={facts?.signal.as_of_date ?? null}
+              signalLabel={facts ? `${facts.signal.direction} signal` : undefined}
+              stopPrice={facts?.risk.stop_price ?? null}
+            />
+          )}
+        </section>
+
+        <aside aria-labelledby="risk-title" className="ticker-risk">
+          <h2 id="risk-title" className="section-title">
+            Signal and risk
+          </h2>
+          {signal.isPending ? (
+            <Loading what="the signal" />
+          ) : signal.isError ? (
+            <ProblemNotice error={signal.error} />
+          ) : (
+            <p className="muted">Signal: {signal.data.signal.direction}</p>
+          )}
+        </aside>
+      </div>
+
+      <section aria-labelledby="news-title" className="ticker-news">
+        <h2 id="news-title" className="section-title">
+          News, last 14 days
+        </h2>
+        {news.isPending ? (
+          <Loading what="news" />
+        ) : news.isError ? (
+          <ProblemNotice error={news.error} />
+        ) : (
+          <NewsList news={news.data} />
+        )}
+      </section>
+    </article>
+  );
 }
