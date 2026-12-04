@@ -122,18 +122,16 @@ Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / 
 
 Update this list when a milestone is finished.
 
-### Work in progress (branch `m7-web`, 2026-11-29)
+### Work in progress (2026-12-04)
 
-M6 done and pushed (`m6-api-llm`): API, `/v1/explain` with a free local LLM
-(Ollama `qwen3:4b`, no paid API by user decision). The service prefetches all
-four tools; measured TTFT 2.6 s p50 / 3.5 s p95, 11/12 answers fully grounded.
+M0-M7 done. M5 and M6 are merged into `main`; `m7-web` (web app,
+plain-language UI, CI stack smoke test, README rework) is in a PR.
 
-M7 done on `m7-web` (branched from `m6-api-llm`): React app in `frontend/`
-(signals, ticker page with provenance-marked explanation, backtests,
-watchlists with ETag conflicts, data quality, live refresh via `/v1/events`),
-OpenAPI types + oasdiff in CI, 3 Playwright flows. ADR-013.
+Outcome stated at the top of the README: a failed proof of concept for
+returns (no strategy beat SPY after costs), kept as an engineering
+showcase. Keep that framing honest when editing the README.
 
-Next: PRs `m5-risk` -> `m6-api-llm` -> `m7-web` into `main`, then M8.
+Next: merge `m7-web`, then M8 (load tests, final measurements).
 
 Free-tier facts learned: Finnhub free news covers only the trailing year;
 FRED caps 2,000 vintage dates per request; Tiingo also caps 500 symbols/month.
