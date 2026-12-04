@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { blockUnstubbed, json } from "./api";
 
-test("a double click on Run backtest sends one request with one idempotency key", async ({ page }) => {
+test("a double click on Run test sends one request with one idempotency key", async ({ page }) => {
   await blockUnstubbed(page);
   const keys: string[] = [];
   const queued = {
@@ -26,10 +26,10 @@ test("a double click on Run backtest sends one request with one idempotency key"
   await page.route("**/v1/backtests/42", (route) => json(route, 200, queued));
 
   await page.goto("/backtests");
-  await page.getByLabel("Snapshot id").fill("eaf9b5dcd62528a3");
-  await page.getByRole("button", { name: "Run backtest" }).dblclick();
+  await page.getByLabel("Data snapshot code").fill("eaf9b5dcd62528a3");
+  await page.getByRole("button", { name: "Run test" }).dblclick();
 
-  await expect(page.getByText("Backtest #42: Queued")).toBeVisible();
+  await expect(page.getByText(/Test #42: Queued/)).toBeVisible();
   // Disabling the button alone let both clicks through in a real browser;
   // the form now drops the second synchronously.
   expect(keys).toHaveLength(1);

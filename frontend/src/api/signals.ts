@@ -5,8 +5,8 @@ import type { SignalList } from "./types";
 export type Direction = "long" | "neutral" | "avoid";
 
 export const MODELS = [
-  { id: "baseline@1", label: "Momentum and sentiment rule" },
-  { id: "lgbm@1", label: "LightGBM probability" },
+  { id: "baseline@1", label: "Simple rule (past gains + news)" },
+  { id: "lgbm@1", label: "Machine learning" },
 ] as const;
 
 export function useSignals(model: string, direction: Direction | null) {

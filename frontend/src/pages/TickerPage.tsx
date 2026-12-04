@@ -3,10 +3,13 @@ import { MODELS } from "../api/signals";
 import { useBars, useTicker, useTickerNews, useTickerSignal } from "../api/tickers";
 import { CandleChart } from "../components/CandleChart";
 import { ExplainPanel } from "../components/ExplainPanel";
+import { TitleWithInfo } from "../components/InfoTip";
 import { NewsList } from "../components/NewsList";
+import { PlainSummary } from "../components/PlainSummary";
 import { RiskPanel } from "../components/RiskPanel";
 import { StalenessBadge } from "../components/StalenessBadge";
 import { Loading, ProblemNotice } from "../components/States";
+import { outlookLabel } from "../lib/glossary";
 
 export function TickerPage() {
   const { symbol: raw = "" } = useParams();
@@ -26,7 +29,7 @@ export function TickerPage() {
   return (
     <article className="ticker">
       <p className="crumb">
-        <Link to="/">Signals</Link>
+        <Link to="/">← Back to today's signals</Link>
       </p>
       <header className="ticker-head">
         <h1 className="page-title">
@@ -37,32 +40,39 @@ export function TickerPage() {
         </p>
       </header>
       <StalenessBadge staleness={t.staleness} dataAsOf={t.data_as_of ?? null} />
+      {facts && <PlainSummary symbol={t.symbol} facts={facts} news={news.data} />}
 
       <div className="ticker-grid">
         <section aria-labelledby="chart-title" className="ticker-chart">
-          <h2 id="chart-title" className="section-title">
-            Price, last 12 months
-          </h2>
+          <TitleWithInfo id="chart-title" topic="chart">
+            Price over the last 12 months
+          </TitleWithInfo>
+          <p className="legend" aria-hidden="true">
+            <span className="legend-up">■ day closed higher</span>
+            <span className="legend-down">■ day closed lower</span>
+            <span className="legend-signal">▼ signal day</span>
+            <span className="legend-stop">- - safety exit price</span>
+          </p>
           {bars.isPending ? (
             <Loading what="prices" />
           ) : bars.isError ? (
             <ProblemNotice error={bars.error} />
           ) : bars.data.bars.length === 0 ? (
-            <p className="muted">No bars stored for the last year.</p>
+            <p className="muted">No prices stored for the last year yet.</p>
           ) : (
             <CandleChart
               bars={bars.data.bars}
               signalDate={facts?.signal.as_of_date ?? null}
-              signalLabel={facts ? `${facts.signal.direction} signal` : undefined}
+              signalLabel={facts ? outlookLabel(facts.signal.direction) : undefined}
               stopPrice={facts?.risk.stop_price ?? null}
             />
           )}
         </section>
 
         <aside aria-labelledby="risk-title" className="ticker-risk">
-          <h2 id="risk-title" className="section-title">
+          <TitleWithInfo id="risk-title" topic="riskPanel">
             Signal and risk
-          </h2>
+          </TitleWithInfo>
           {signal.isPending ? (
             <Loading what="the signal" />
           ) : signal.isError ? (
@@ -74,12 +84,12 @@ export function TickerPage() {
       </div>
 
       <section aria-labelledby="explain-title" className="ticker-explain">
-        <h2 id="explain-title" className="section-title">
-          Explanation
-        </h2>
+        <TitleWithInfo id="explain-title" topic="explain">
+          Explain it to me
+        </TitleWithInfo>
         <p className="muted">
-          A local language model writes a short note from the figures on this page. Every number in it is checked
-          against our data.
+          Press the button and an AI running on this computer writes a short note in plain words from the figures on
+          this page. Every number in the note is checked against our data.
         </p>
         <ExplainPanel
           symbol={t.symbol}
@@ -88,9 +98,9 @@ export function TickerPage() {
       </section>
 
       <section aria-labelledby="news-title" className="ticker-news">
-        <h2 id="news-title" className="section-title">
-          News, last 14 days
-        </h2>
+        <TitleWithInfo id="news-title" topic="news">
+          News from the last 14 days
+        </TitleWithInfo>
         {news.isPending ? (
           <Loading what="news" />
         ) : news.isError ? (

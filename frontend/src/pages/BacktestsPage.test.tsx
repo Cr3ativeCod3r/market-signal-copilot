@@ -44,7 +44,7 @@ const FINISHED = detail({
 });
 
 async function fillForm() {
-  await userEvent.type(screen.getByLabelText("Snapshot id"), "eaf9b5dcd62528a3");
+  await userEvent.type(screen.getByLabelText("Data snapshot code"), "eaf9b5dcd62528a3");
 }
 
 test("a double click sends one request, with an idempotency key", async () => {
@@ -59,11 +59,11 @@ test("a double click sends one request, with an idempotency key", async () => {
   renderAt(<BacktestsPage />);
   await fillForm();
 
-  const submit = screen.getByRole("button", { name: "Run backtest" });
+  const submit = screen.getByRole("button", { name: "Run test" });
   await userEvent.dblClick(submit);
   release();
 
-  await screen.findByText(/Backtest #7: Queued/);
+  await screen.findByText(/Test #7: Queued/);
   const posts = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "POST");
   expect(posts).toHaveLength(1);
   const headers = (posts[0]?.[1] as RequestInit).headers as Record<string, string>;
@@ -82,11 +82,11 @@ test("a retry after a failure sends the same key", async () => {
   renderAt(<BacktestsPage />);
   await fillForm();
 
-  await userEvent.click(screen.getByRole("button", { name: "Run backtest" }));
+  await userEvent.click(screen.getByRole("button", { name: "Run test" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Database unavailable.");
-  await userEvent.click(screen.getByRole("button", { name: "Run backtest" }));
+  await userEvent.click(screen.getByRole("button", { name: "Run test" }));
 
-  await screen.findByText(/Backtest #7/);
+  await screen.findByText(/Test #7/);
   const keys = fetchMock.mock.calls
     .filter(([, init]) => (init as RequestInit | undefined)?.method === "POST")
     .map(([, init]) => ((init as RequestInit).headers as Record<string, string>)["Idempotency-Key"]);
@@ -99,8 +99,8 @@ test("a finished run is shown next to the benchmark, trailing included", async (
 
   renderAt(<BacktestsPage />, { route: "/?id=7" });
 
-  expect(await screen.findByText("After costs the strategy trailed SPY by 3.9% a year.")).toBeInTheDocument();
-  const row = screen.getByRole("row", { name: /Annual return/ });
+  expect(await screen.findByText(/After costs the strategy trailed SPY by 3.9% a year\./)).toBeInTheDocument();
+  const row = screen.getByRole("row", { name: /Yearly return/ });
   expect(row).toHaveTextContent("9.6%");
   expect(row).toHaveTextContent("13.4%");
 });

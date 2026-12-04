@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ProblemError, get } from "../api/client";
 import type { DataQualityIssue, DataQualityReport } from "../api/types";
+import { TitleWithInfo } from "../components/InfoTip";
 import { Empty, Loading, ProblemNotice } from "../components/States";
 import { day, pct } from "../lib/format";
 
@@ -9,17 +10,18 @@ const CHECKS: { check: DataQualityIssue["check"]; title: string; meaning: string
   {
     check: "missing_session",
     title: "Missing sessions",
-    meaning: "The NYSE was open but we hold no bar. Usually a fetch that failed or hasn't run yet.",
+    meaning: "The stock market was open but we have no price for that day. Usually a download that failed or hasn't run yet.",
   },
   {
     check: "price_jump",
     title: "Suspicious jumps",
-    meaning: "An adjusted close moved more than 40% in a day: often a split the provider didn't adjust.",
+    meaning:
+      "The price moved more than 40% in one day. Real moves that big are rare; often the data provider missed a stock split.",
   },
   {
     check: "source_divergence",
     title: "Sources disagree",
-    meaning: "Two providers report closes more than 0.5% apart for the same session.",
+    meaning: "Two data providers report closing prices more than 0.5% apart for the same day, so one of them is wrong.",
   },
 ];
 
@@ -42,10 +44,12 @@ export function DataQualityPage() {
 
   return (
     <section>
-      <h1 className="page-title">Data quality</h1>
+      <TitleWithInfo as="h1" className="page-title" topic="dataQualityPage">
+        Data quality
+      </TitleWithInfo>
       <p className="page-lede">
-        Free data is sometimes late or wrong. Every night the worker checks the stored prices against the exchange
-        calendar and against a second provider. Findings are listed here, not corrected silently.
+        Free data is sometimes late or wrong. Every night the system checks the stored prices for missing days, odd
+        jumps and disagreements between two providers. Problems are listed here, not hidden.
       </p>
       {query.isPending ? (
         <Loading what="the latest audit" />
@@ -76,8 +80,13 @@ function Report({ report }: { report: DataQualityReport }) {
   return (
     <>
       <p className="verdict">
-        {total === 0 ? "No issues found." : `${total} ${total === 1 ? "issue" : "issues"} found.`}
+        {total === 0
+          ? "No issues found."
+          : `${total} ${total === 1 ? "issue" : "issues"} found.`}
       </p>
+      {total > 0 && (
+        <p className="muted">Signals for the stocks listed below may rest on wrong prices. Treat them with caution.</p>
+      )}
       <p className="muted">
         Audit of {day(report.as_of_date)} over {day(s.window?.[0])} to {day(s.window?.[1])}: {s.symbols ?? 0} stocks,{" "}
         {s.sampled?.length ?? 0} re-fetched from a second provider

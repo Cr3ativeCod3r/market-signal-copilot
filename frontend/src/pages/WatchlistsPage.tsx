@@ -11,6 +11,7 @@ import {
   useWatchlist,
   useWatchlists,
 } from "../api/watchlists";
+import { Field, TitleWithInfo } from "../components/InfoTip";
 import { Empty, Loading, ProblemNotice } from "../components/States";
 import { useSingleFlight } from "../lib/useSingleFlight";
 
@@ -45,10 +46,11 @@ function NewWatchlist({ onCreated }: { onCreated: (id: number) => void }) {
         Name
         <input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <label className="field">
-        Symbols
-        <input placeholder="AAPL, MSFT, SPY" value={symbols} onChange={(e) => setSymbols(e.target.value)} />
-      </label>
+      <Field label="Symbols" topic="symbols">
+        {(id) => (
+          <input id={id} placeholder="AAPL, MSFT, SPY" value={symbols} onChange={(e) => setSymbols(e.target.value)} />
+        )}
+      </Field>
       <button type="submit" className="button" disabled={create.isPending}>
         Create watchlist
       </button>
@@ -140,10 +142,11 @@ function Editor({ id, onDeleted }: { id: number; onDeleted: () => void }) {
             onChange={(e) => setDraft({ ...form, name: e.target.value })}
           />
         </label>
-        <label className="field">
-          Symbols
-          <input value={form.symbols} onChange={(e) => setDraft({ ...form, symbols: e.target.value })} />
-        </label>
+        <Field label="Symbols" topic="symbols">
+          {(fieldId) => (
+            <input id={fieldId} value={form.symbols} onChange={(e) => setDraft({ ...form, symbols: e.target.value })} />
+          )}
+        </Field>
         <div className="button-row">
           <button type="submit" className="button" disabled={save.isPending}>
             Save changes
@@ -167,7 +170,7 @@ function Editor({ id, onDeleted }: { id: number; onDeleted: () => void }) {
         <div className="conflict" role="alertdialog" aria-labelledby="conflict-title" aria-describedby="conflict-text">
           <h3 id="conflict-title">Someone changed this watchlist</h3>
           <p id="conflict-text">
-            It was saved elsewhere after you opened it. It now reads: <strong>{current.name}</strong>,{" "}
+            It was saved in another window or by someone else after you opened it. It now reads: <strong>{current.name}</strong>,{" "}
             {current.symbols.join(", ") || "no symbols"}. Yours: <strong>{conflict.mine.name}</strong>,{" "}
             {conflict.mine.symbols.join(", ") || "no symbols"}.
           </p>
@@ -203,9 +206,11 @@ export function WatchlistsPage() {
 
   return (
     <section>
-      <h1 className="page-title">Watchlists</h1>
+      <TitleWithInfo as="h1" className="page-title" topic="watchlistsPage">
+        Watchlists
+      </TitleWithInfo>
       <p className="page-lede">
-        Lists of stocks to follow. Two tabs editing the same list can't overwrite each other unnoticed.
+        Your own lists of stocks to keep an eye on. Create one below, then click a stock to see its signal and chart.
       </p>
       <div className="backtests">
         <div>
@@ -215,7 +220,7 @@ export function WatchlistsPage() {
             <ProblemNotice error={lists.error} />
           ) : lists.data.length === 0 ? (
             <Empty>
-              <p>No watchlists yet. Create one with the form below.</p>
+              <p>No watchlists yet. Give one a name, type a few symbols (for example AAPL, MSFT) and create it.</p>
             </Empty>
           ) : (
             <ul className="list">
@@ -237,7 +242,7 @@ export function WatchlistsPage() {
         </div>
         <div>
           {id === null ? (
-            <p className="muted">Pick a watchlist to edit it.</p>
+            <p className="muted">Pick a list on the left to see or change it.</p>
           ) : (
             <Editor key={id} id={id} onDeleted={() => setParams({})} />
           )}

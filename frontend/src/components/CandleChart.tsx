@@ -74,7 +74,7 @@ export function CandleChart({ bars, signalDate, signalLabel, stopPrice }: Props)
         color: css("--unsourced") || "#b3261e",
         lineStyle: LineStyle.Dashed,
         lineWidth: 1,
-        title: "ATR stop",
+        title: "Safety exit",
       });
     }
     chart.timeScale().fitContent();

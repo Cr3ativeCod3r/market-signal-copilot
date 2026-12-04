@@ -14,8 +14,8 @@ test("old signals carry a stale badge with their age in sessions", async () => {
 
   renderAt(<SignalsPage />);
 
-  const badge = await screen.findByText("Stale data");
-  expect(badge.closest("p")).toHaveTextContent("253 sessions behind");
+  const badge = await screen.findByText("Old data");
+  expect(badge.closest("p")).toHaveTextContent("253 trading days behind");
   const rows = screen.getAllByRole("row").slice(1);
   expect(rows.map((r) => within(r).getAllByRole("link")[0]?.textContent)).toEqual(["MSFT", "AAPL"]);
   const aapl = rows[1];
@@ -32,7 +32,7 @@ test("fresh data shows no warning", async () => {
   renderAt(<SignalsPage />);
 
   expect(await screen.findByText("Up to date")).toBeInTheDocument();
-  expect(screen.queryByText("Stale data")).not.toBeInTheDocument();
+  expect(screen.queryByText("Old data")).not.toBeInTheDocument();
 });
 
 test("the direction filter is sent to the API", async () => {
@@ -40,10 +40,10 @@ test("the direction filter is sent to the API", async () => {
   renderAt(<SignalsPage />);
   await screen.findByText("MSFT");
 
-  await userEvent.click(screen.getByRole("button", { name: "Long" }));
+  await userEvent.click(screen.getByRole("button", { name: "Looks strong" }));
 
   await waitFor(() => expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain("direction=long"));
-  expect(screen.getByRole("button", { name: "Long" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Looks strong" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("sorting by symbol reorders the rows", async () => {

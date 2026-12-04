@@ -2,9 +2,13 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { MODELS, useSignals, type Direction } from "../api/signals";
 import type { Signal } from "../api/types";
+import { Guide } from "../components/Guide";
+import { Field, InfoTip, TitleWithInfo } from "../components/InfoTip";
+import { Outlook } from "../components/Outlook";
 import { StalenessBadge } from "../components/StalenessBadge";
 import { Empty, Loading, ProblemNotice } from "../components/States";
 import { day, num, pct, price } from "../lib/format";
+import { OUTLOOK, outlookLabel, type GlossaryKey } from "../lib/glossary";
 
 type SortKey = "score" | "symbol" | "weight" | "vol" | "var";
 
@@ -18,9 +22,9 @@ const SORTS: Record<SortKey, (s: Signal) => number | string> = {
 
 const DIRECTIONS: { value: Direction | null; label: string }[] = [
   { value: null, label: "All" },
-  { value: "long", label: "Long" },
-  { value: "neutral", label: "Neutral" },
-  { value: "avoid", label: "Avoid" },
+  { value: "long", label: outlookLabel("long") },
+  { value: "neutral", label: outlookLabel("neutral") },
+  { value: "avoid", label: outlookLabel("avoid") },
 ];
 
 function SortHeader({
@@ -28,12 +32,14 @@ function SortHeader({
   sortKey,
   sort,
   onSort,
+  topic,
   numeric = true,
 }: {
   label: string;
   sortKey: SortKey;
   sort: { key: SortKey; desc: boolean };
   onSort: (key: SortKey) => void;
+  topic?: GlossaryKey;
   numeric?: boolean;
 }) {
   const active = sort.key === sortKey;
@@ -43,11 +49,61 @@ function SortHeader({
       className={numeric ? "num" : undefined}
       aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}
     >
-      <button type="button" className="sort" onClick={() => onSort(sortKey)}>
-        {label}
-        <span aria-hidden="true">{active ? (sort.desc ? " ▾" : " ▴") : ""}</span>
-      </button>
+      <span className="th-inner">
+        <button type="button" className="sort" onClick={() => onSort(sortKey)}>
+          {label}
+          <span aria-hidden="true">{active ? (sort.desc ? " ▾" : " ▴") : ""}</span>
+        </button>
+        {topic && <InfoTip topic={topic} />}
+      </span>
     </th>
+  );
+}
+
+function Header({ label, topic, numeric = false }: { label: string; topic: GlossaryKey; numeric?: boolean }) {
+  return (
+    <th scope="col" className={numeric ? "num" : undefined}>
+      <span className="th-inner">
+        {label}
+        <InfoTip topic={topic} />
+      </span>
+    </th>
+  );
+}
+
+function HowToRead() {
+  return (
+    <Guide id="signals" title="New here? How to read this page">
+      <ol>
+        <li>
+          Each row is one large US company. The <strong>Outlook</strong> column says how the system rates it against the
+          rest of the market:{" "}
+          {Object.entries(OUTLOOK).map(([key, o], i) => (
+            <span key={key}>
+              {i > 0 && ", "}
+              <span className={`direction direction-${key}`}>
+                {o.mark} {o.label}
+              </span>
+            </span>
+          ))}
+          .
+        </li>
+        <li>
+          <strong>Suggested size</strong> is how much of your money the system would put in, at most.{" "}
+          <strong>Bad-day loss</strong> is how much the stock could drop on a bad day.
+        </li>
+        <li>
+          Click a stock's symbol to see its price chart, news, and a short explanation written in plain words.
+        </li>
+        <li>
+          Not sure what a column means? Click the <span className="info info-inline">i</span> next to it.
+        </li>
+      </ol>
+      <p className="guide-note">
+        These are statistical estimates from free data, for learning and research. They are often wrong and are not
+        advice to buy or sell.
+      </p>
+    </Guide>
   );
 }
 
@@ -80,34 +136,45 @@ export function SignalsPage() {
 
   return (
     <section>
-      <h1 className="page-title">Signals</h1>
+      <TitleWithInfo as="h1" className="page-title" topic="signalsPage">
+        Today's signals
+      </TitleWithInfo>
       <p className="page-lede">
-        One row per S&amp;P 500 member for the latest session: the signal, the suggested share of capital
-        after risk limits, and what a bad day could cost.
+        How the system rates each of the 500 largest US companies after the last market close, how much it would
+        invest, and what a bad day could cost.
       </p>
 
+      <HowToRead />
+
       <div className="toolbar">
-        <label className="field">
-          Model
-          <select value={model} onChange={(e) => setParam("model", e.target.value)}>
-            {MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
+        <Field label="Method" topic="model">
+          {(id) => (
+            <select id={id} value={model} onChange={(e) => setParam("model", e.target.value)}>
+              {MODELS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <div className="field">
+          <span className="field-label">
+            <span id="direction-label">Show</span>
+            <InfoTip topic="directionFilter" />
+          </span>
+          <div className="segmented" role="group" aria-labelledby="direction-label">
+            {DIRECTIONS.map((d) => (
+              <button
+                key={d.label}
+                type="button"
+                aria-pressed={direction === d.value}
+                onClick={() => setParam("direction", d.value)}
+              >
+                {d.label}
+              </button>
             ))}
-          </select>
-        </label>
-        <div className="segmented" role="group" aria-label="Direction">
-          {DIRECTIONS.map((d) => (
-            <button
-              key={d.label}
-              type="button"
-              aria-pressed={direction === d.value}
-              onClick={() => setParam("direction", d.value)}
-            >
-              {d.label}
-            </button>
-          ))}
+          </div>
         </div>
       </div>
 
@@ -119,31 +186,27 @@ export function SignalsPage() {
         <ProblemNotice error={query.error} onRetry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <Empty>
-          <p>No {direction ?? ""} signals for this session.</p>
-          <p>The worker writes signals after each NYSE close; run it, or pick another direction.</p>
+          <p>No {direction ? `"${outlookLabel(direction)}" ` : ""}stocks for the latest trading day.</p>
+          <p>Try another filter. If the list stays empty, the nightly update hasn't produced signals yet.</p>
         </Empty>
       ) : (
         <>
           <div className="table-wrap">
             <table className="table">
               <caption className="visually-hidden">
-                Signals for {day(first?.as_of_date)}, model {model}
+                Signals for {day(first?.as_of_date)}, method {model}
               </caption>
               <thead>
                 <tr>
                   <SortHeader label="Stock" sortKey="symbol" sort={sort} onSort={onSort} numeric={false} />
-                  <th scope="col">Sector</th>
-                  <th scope="col">Signal</th>
-                  <SortHeader label="Score" sortKey="score" sort={sort} onSort={onSort} />
-                  <th scope="col" className="num">
-                    Probability
-                  </th>
-                  <SortHeader label="Weight" sortKey="weight" sort={sort} onSort={onSort} />
-                  <SortHeader label="Volatility" sortKey="vol" sort={sort} onSort={onSort} />
-                  <SortHeader label="1-day VaR" sortKey="var" sort={sort} onSort={onSort} />
-                  <th scope="col" className="num">
-                    Last close
-                  </th>
+                  <Header label="Industry" topic="industry" />
+                  <Header label="Outlook" topic="outlook" />
+                  <SortHeader label="Strength" sortKey="score" sort={sort} onSort={onSort} topic="strength" />
+                  <Header label="Chance to beat market" topic="chance" numeric />
+                  <SortHeader label="Suggested size" sortKey="weight" sort={sort} onSort={onSort} topic="size" />
+                  <SortHeader label="Expected swings" sortKey="vol" sort={sort} onSort={onSort} topic="swings" />
+                  <SortHeader label="Bad-day loss" sortKey="var" sort={sort} onSort={onSort} topic="badDay" />
+                  <Header label="Last price" topic="lastPrice" numeric />
                 </tr>
               </thead>
               <tbody>
@@ -157,10 +220,11 @@ export function SignalsPage() {
                     </th>
                     <td>{s.sector ?? "n/a"}</td>
                     <td>
-                      <span className={`direction direction-${s.direction}`}>{s.direction}</span>
+                      <Outlook direction={s.direction} />
                       {s.incomplete && (
-                        <span className="flag" title="Some inputs (prices, news or macro) were missing">
-                          partial inputs
+                        <span className="flag">
+                          partial data
+                          <InfoTip topic="partialInputs" />
                         </span>
                       )}
                     </td>
@@ -176,8 +240,7 @@ export function SignalsPage() {
             </table>
           </div>
           <p className="table-foot">
-            {rows.length} signals shown. Weight is the suggested share of capital after volatility targeting
-            and position, sector and total caps.
+            {rows.length} stocks shown. Click a column name to sort, or a symbol for details.
             {query.hasNextPage && (
               <button
                 type="button"

@@ -33,7 +33,8 @@ test("the ticker page shows the chart with the signal and stop, and the news", a
   expect(await screen.findByTestId("chart")).toHaveTextContent("3 bars, signal 2025-11-24, stop 260.64");
   expect(await screen.findByText("Apple shares jump after earnings")).toBeInTheDocument();
   expect(screen.getByText(/2 articles since/)).toHaveTextContent("1 positive, 1 negative");
-  expect(screen.getByText("One session behind")).toBeInTheDocument();
+  expect(screen.getByText("One trading day behind")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "In plain words" })).toBeInTheDocument();
 });
 
 test("an unknown symbol shows the API's answer", async () => {

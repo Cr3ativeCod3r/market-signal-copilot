@@ -10,18 +10,19 @@ function value(label: string): string | null | undefined {
 test("risk figures match the API response", () => {
   render(<RiskPanel facts={tickerSignal()} />);
 
-  expect(value("Suggested weight")).toBe("0.0%");
-  expect(value("Volatility forecast")).toBe("25.4%");
-  expect(value("1-day VaR, 95%")).toBe("3.2%");
-  expect(value("1-day CVaR")).toBe("4.6%");
-  expect(value("ATR stop")).toBe("$260.64");
-  expect(screen.getByText(/5.5% below the close/)).toBeInTheDocument();
+  expect(value("Suggested size")).toBe("0.0%");
+  expect(value("Expected swings")).toBe("25.4%");
+  expect(value("Bad-day loss")).toBe("3.2%");
+  expect(value("Worst-day loss")).toBe("4.6%");
+  expect(value("Safety exit price")).toBe("$260.64");
+  expect(screen.getByText(/5.5% below the price the signal used/)).toBeInTheDocument();
+  expect(screen.getByText(/On 95% of days/)).toBeInTheDocument();
 });
 
 test("an old signal says its risk describes that day", () => {
   render(<RiskPanel facts={tickerSignal()} />);
 
-  expect(screen.getByRole("status")).toHaveTextContent("253 sessions have closed since");
+  expect(screen.getByRole("status")).toHaveTextContent("253 trading days have passed since");
   expect(screen.getByText(/Some inputs were missing/)).toBeInTheDocument();
 });
 
@@ -33,7 +34,7 @@ test("a long signal explains its weight", () => {
 
   render(<RiskPanel facts={facts} />);
 
-  expect(value("Suggested weight")).toBe("2.1%");
-  expect(screen.getByText(/after volatility targeting/)).toBeInTheDocument();
+  expect(value("Suggested size")).toBe("2.1%");
+  expect(screen.getByText(/Jumpy stocks get less/)).toBeInTheDocument();
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
 });

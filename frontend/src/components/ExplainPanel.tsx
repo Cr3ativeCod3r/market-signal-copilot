@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from "react";
 import { streamExplanation, type ExplainEvent, type Explanation, type Grounding } from "../api/explain";
 import { facts as flatten } from "../lib/provenance";
+import { Field } from "./InfoTip";
 import { ProblemNotice } from "./States";
 import { SourcedText } from "./SourcedText";
 
@@ -12,9 +13,9 @@ const TOOL_LABELS: Record<string, string> = {
 };
 
 const STANCE: Record<Explanation["stance"], string> = {
-  supports: "News and backtests support the signal",
-  mixed: "The evidence is mixed",
-  contradicts: "News and backtests contradict the signal",
+  supports: "Overall: the news and past tests back this signal up",
+  mixed: "Overall: the evidence points both ways",
+  contradicts: "Overall: the news and past tests argue against this signal",
 };
 
 interface Step {
@@ -96,15 +97,17 @@ export function ExplainPanel({ symbol, sources }: { symbol: string; sources: Rec
   return (
     <div className="explain">
       <form className="explain-ask" onSubmit={run}>
-        <label className="field">
-          Ask about {symbol} (optional)
-          <input
-            value={question}
-            maxLength={500}
-            placeholder="Why is the signal what it is, and what are the risks?"
-            onChange={(e) => setQuestion(e.target.value)}
-          />
-        </label>
+        <Field label={`Your question about ${symbol} (optional)`} topic="question">
+          {(id) => (
+            <input
+              id={id}
+              value={question}
+              maxLength={500}
+              placeholder="Why is the signal what it is, and what are the risks?"
+              onChange={(e) => setQuestion(e.target.value)}
+            />
+          )}
+        </Field>
         <button type="submit" className="button" disabled={busy}>
           {busy ? "Explaining…" : "Explain this signal"}
         </button>
@@ -124,7 +127,9 @@ export function ExplainPanel({ symbol, sources }: { symbol: string; sources: Rec
       {busy && (
         <p className="state-loading" role="status">
           {state.retried ? "The first draft was malformed; rewriting. " : ""}
-          {state.characters > 0 ? `Writing the note (${state.characters} characters so far)…` : "Reading our data…"}
+          {state.characters > 0
+            ? `Writing the note (${state.characters} characters so far)…`
+            : "Reading our data… this usually takes a few seconds."}
         </p>
       )}
 
@@ -145,7 +150,7 @@ export function ExplainPanel({ symbol, sources }: { symbol: string; sources: Rec
           <p className="note-thesis">
             <SourcedText text={state.result.explanation.thesis} known={known} ungrounded={ungrounded} />
           </p>
-          <h3>Risks</h3>
+          <h3>What could go wrong</h3>
           <ul>
             {state.result.explanation.risks.map((r) => (
               <li key={r}>
@@ -165,7 +170,7 @@ export function ExplainPanel({ symbol, sources }: { symbol: string; sources: Rec
             {state.result.grounding.checked === 0
               ? "The note quotes no numbers."
               : state.result.grounding.grounded
-                ? `All ${state.result.grounding.checked} numbers trace back to our data. Hover one to see its source.`
+                ? `All ${state.result.grounding.checked} numbers come from our data. Hover a blue number to see where it comes from.`
                 : `${state.result.grounding.ungrounded.length} of ${state.result.grounding.checked} numbers are not in our data (marked in red). The model brought them; treat them as unverified.`}
           </p>
           <p className="note-foot">
