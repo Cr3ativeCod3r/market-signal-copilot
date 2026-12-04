@@ -11,6 +11,10 @@ RUN uv sync --frozen --no-dev
 
 FROM python:3.13-slim
 WORKDIR /app
+# LightGBM links against the OpenMP runtime at import time.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home app
 COPY --from=build /app /app
 ENV PATH="/app/.venv/bin:$PATH" COPILOT_ENV=prod
