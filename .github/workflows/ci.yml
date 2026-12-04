@@ -56,6 +56,26 @@ jobs:
             echo "No OpenAPI file on the base branch yet: nothing to compare."
           fi
 
+  stack:
+    # Tests run outside the image, so a missing system library only shows
+    # up when the container starts. Build it and start the stack like
+    # `make up` does, as a reviewer cloning the repo would.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the stack
+        run: docker compose up -d --build --wait
+      - name: Apply migrations
+        run: docker compose exec -T api alembic upgrade head
+      - name: API is ready
+        run: curl --fail --silent --show-error http://localhost:8000/health/ready
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
