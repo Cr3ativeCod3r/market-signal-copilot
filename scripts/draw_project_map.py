@@ -7,7 +7,7 @@ volatility (docs/results/volatility.md) and grounding evaluation
 (docs/ml/grounding-eval.md). Update the map here, never by editing the SVG.
 
 Usage:
-    python scripts/draw_project_map.py docs/img/project-map.svg
+    python scripts/draw_project_map.py docs/img/project-timeline.svg
 """
 
 from __future__ import annotations
