@@ -49,7 +49,7 @@ class Settings(BaseSettings):
         default=False,
         description="Thinking mode for models that have one; None keeps the model's default.",
     )
-    llm_max_tokens: int = Field(default=2_048, description="Output cap per model turn.")
+    llm_max_tokens: int = Field(default=1_024, description="Output cap per model turn.")
     llm_context_tokens: int = Field(
         default=16_384,
         description="Context window. Ollama's small default silently truncates long prompts.",
@@ -63,7 +63,14 @@ class Settings(BaseSettings):
     )
     explain_news_days: int = Field(default=7, description="Default news look-back for get_news.")
     explain_max_tool_rounds: int = Field(
-        default=4, description="Model turns that may call tools before it must answer."
+        default=1, description="Model turns that may call tools before it must answer."
+    )
+    explain_prefetch_tools: list[str] = Field(
+        default=["get_signal", "get_risk", "get_news", "get_backtest"],
+        description="Tools the service reads before the model starts; the rest the model may call.",
+    )
+    explain_gather_max_tokens: int = Field(
+        default=256, description="Output cap for a tool-picking turn; its prose is discarded."
     )
     explain_max_concurrency: int = Field(
         default=2, description="Explanations generated at once; more get 503 (load shedding)."

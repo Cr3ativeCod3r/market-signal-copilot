@@ -86,6 +86,14 @@ async def _seed(engine: AsyncEngine, ids: dict[str, int]) -> None:
                 "oos_end": "2022-12-30",
             },
         )
+        await BacktestRepository(s).add(  # the strategy /explain reads by default
+            cache_key=RUN_KEY + "-lgbm",
+            snapshot_id="0123456789abcdef",
+            config={"strategy": "lgbm", "top_n": 5},
+            code_version="bt@test",
+            seed=0,
+            metrics={"benchmark_symbol": "SPY", "excess_cagr": -0.03, "rank_ic": -0.01},
+        )
     aapl = ids["TOOLA"]
     await seed_article(
         engine, aapl, "toola-up", NOW - timedelta(days=1), NOW - timedelta(days=1), 0.8

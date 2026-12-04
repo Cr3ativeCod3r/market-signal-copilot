@@ -29,8 +29,12 @@ numbers it never saw, and in a tool that sizes positions an invented VaR or
   `get_risk`, `get_news`, `get_backtest`, read-only over our database, with
   closed input schemas. Aggregates are computed in the tool, floats rounded so
   they can be quoted exactly, and staleness is part of the output (a year-old
-  signal says so). If the model calls no tool, the service calls `get_signal`
-  and `get_risk` itself.
+  signal says so).
+- **The service gathers the facts, the model writes** (`services/explain.py`).
+  All four tools are read before the first model turn and put in the prompt
+  (`explain_prefetch_tools`). Tools left out of that list are offered to the
+  model in turns capped at 256 tokens. This was a measured change, see
+  Consequences.
 - **Structured answer** (`services/explanation.py`): thesis, risks,
   invalidation, stance, sent as the output JSON Schema and validated; one
   repair attempt, then the request fails instead of showing invalid output.
@@ -58,16 +62,20 @@ numbers it never saw, and in a tool that sizes positions an invented VaR or
 ## Consequences
 
 - No running cost and no data leaves the machine. In exchange, answers come
-  from a small model: slower and less articulate than paid APIs, and it
-  sometimes skips tools (the service fallback covers that).
+  from a small model, less articulate than a paid API.
 - The grounding check proves a number was not invented, not that it is used
   in the right sentence. It can't catch "VaR is 3%" when 3% was the CVaR.
-- **Latency misses the NFR by two orders of magnitude.** Measured on an
-  Apple Silicon laptop with `qwen3:4b`: time to first answer token p50 178 s,
-  p95 285 s, against a 2 s target (`docs/nfr.md`). Almost all of it is the
-  tool-gathering turns; the answer itself streams in 10–20 s. This is the price
-  of free and local, and the reason the endpoint streams tool events first and
-  sheds load instead of queueing.
+- **Letting the model choose its tools was too slow and added nothing.** The
+  first version let the model call tools over several turns. Measured on an
+  Apple Silicon laptop with `qwen3:4b`, time to first answer token was 178 s
+  (p50): before each tool call the model wrote 700 to 2,048 tokens of preamble,
+  and after the results a prose answer the service discarded. Prefetching
+  `get_signal` and `get_risk` cut it to 16 s, but the model then asked for news
+  in 0 of 12 cases, news questions included. Prefetching all four: **2.6 s p50,
+  3.5 s p95**, and fully grounded answers rose from 9/12 to 11/12. The p95 is
+  still above the 2 s target (`docs/nfr.md`). The trade: the model no longer
+  picks its data, because a model this size picks badly. Tool calling stays in
+  the code for a larger model.
 - Ungrounded numbers seen so far are textbook constants the model brought
   from its training (RSI 30/70 "oversold/overbought" levels), which the check
   rightly flags: they are not in our data.
@@ -77,23 +85,24 @@ numbers it never saw, and in a tool that sizes positions an invented VaR or
 - `tests/unit/test_grounding.py`: quoted, rounded, percentage and unsigned
   forms pass; invented prices, returns and off-by-one digits are flagged;
   property test: any value quoted verbatim is grounded.
-- `tests/integration/test_api_explain.py`: event order, tool errors, service
-  fallback, repair then failure on malformed output, LLM timeout as a
-  retryable error event, 503 + `Retry-After` over the cap.
+- `tests/integration/test_api_explain.py`: event order, prefetch, model-chosen
+  tools when the prefetch is narrower, tool errors, repair then failure on
+  malformed output, LLM timeout as a retryable error event, 503 + `Retry-After`
+  over the cap.
 - `scripts/eval_grounding.py` → [`docs/ml/grounding-eval.md`](../ml/grounding-eval.md),
   12 cases on real data with `qwen3:4b`: valid explanations 12/12 (no repair
-  needed), fully grounded answers 9/12, numbers grounded 141/146 (96.6%), the
-  service fallback was needed in 2/12. With the scripted model (`--llm fake`)
-  the check caught 3/3 planted numbers with no false alarms.
+  needed), fully grounded answers 11/12, numbers grounded 151/152 (99.3%),
+  first token 2.6 s p50 / 3.5 s p95. The three runs behind the latency
+  history above used the same script and cases. With the scripted model
+  (`--llm fake`) the check caught 3/3 planted numbers with no false alarms.
 
 ## Revisit when
 
 - The grounding rate measured by `scripts/eval_grounding.py` drops below 75%
   of answers, or valid output below 90%: try a larger local model or template
   fallback.
-- Time to first token is the next thing to fix: cap output tokens in the
-  tool phase, prefetch `get_signal`/`get_risk` before the first model turn, or
-  use a faster model. Re-measure with the same script.
+- A larger or hosted model is used: re-measure whether letting it choose
+  tools (`explain_prefetch_tools`) improves answers enough to pay for the turn.
 - A budget for a hosted model exists: swap the adapter, keep tools and checks.
 - More than one API process serves `/explain`: move the concurrency cap to
   Redis.

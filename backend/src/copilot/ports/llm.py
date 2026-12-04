@@ -98,11 +98,14 @@ class LLMProvider(Protocol):
         conversation: Conversation,
         tools: Sequence[ToolSpec],
         output_schema: dict[str, Any] | None = None,
+        max_tokens: int | None = None,
     ) -> AsyncIterator[StreamEvent]:
         """One model turn, streamed.
 
         ``output_schema``, when given, constrains the final answer to JSON
-        matching it. Raises ``ProviderError`` subtypes (``ports.errors``),
-        never SDK exceptions.
+        matching it. ``max_tokens`` caps this turn's output below the
+        provider's default, for turns that only need to pick tools.
+        Raises ``ProviderError`` subtypes (``ports.errors``), never SDK
+        exceptions.
         """
         ...

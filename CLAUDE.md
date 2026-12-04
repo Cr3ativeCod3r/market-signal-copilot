@@ -117,25 +117,21 @@ Backend tooling is `uv` (in `backend/`). Add dependencies with `uv add <pkg>` / 
 - [x] M4 Signals + backtest
 - [x] M5 Risk & sizing
 - [x] M6 AI explain
-- [ ] M7 Frontend
+- [x] M7 Frontend
 - [ ] M8 Wrap-up
 
 Update this list when a milestone is finished.
 
-### Work in progress (branch `m6-api-llm`, 2026-11-28)
+### Work in progress (2026-12-04)
 
-M6 done: REST API (tickers, signals, backtests, watchlists), `/v1/explain`
-over SSE with a free local LLM (Ollama, `qwen3:4b`, no paid API by user
-decision), analysis tools, structured output, grounding check, load
-shedding, outbox + `/v1/events`, nightly data quality audit. ADR-014 and
-ADR-018. Local DB migrated to 0022.
+M0-M7 done. M5 and M6 are merged into `main`; `m7-web` (web app,
+plain-language UI, CI stack smoke test, README rework) is in a PR.
 
-Local data is old: signals end 2025-11-24 (253 sessions stale), only
-AAPL/MSFT/SPY have bars near today. Rerun ingestion and the signal job
-before any demo.
+Outcome stated at the top of the README: a failed proof of concept for
+returns (no strategy beat SPY after costs), kept as an engineering
+showcase. Keep that framing honest when editing the README.
 
-Next: PRs for `m4-ml-quality`, `m5-risk` and `m6-api-llm` into `main`,
-then M7.
+Next: merge `m7-web`, then M8 (load tests, final measurements).
 
 Free-tier facts learned: Finnhub free news covers only the trailing year;
 FRED caps 2,000 vintage dates per request; Tiingo also caps 500 symbols/month.

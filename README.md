@@ -1,20 +1,75 @@
 # market-signal-copilot
 
-A risk and position-sizing engine for US stocks: it forecasts volatility, sizes positions, and reports honestly which signals work and which don't.
+A signal, risk and position-sizing engine for US stocks, built to test one question: can free data and ML beat the S&P 500?
 
 > **Built on the ideas of [*Designing Data-Intensive Applications*](https://dataintensive.net/) (2nd ed., Kleppmann & Riccomini).**
-> Every major design decision in this project traces back to a specific chapter of the book. Each one is recorded in an Architecture Decision Record together with the alternatives considered and the evidence (test, metric or script) that it works. The full mapping lives in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
+> Every major design decision traces back to a specific chapter of the book and is recorded in an Architecture Decision Record, together with the alternatives considered and the evidence (test, metric or script) that it works. The full mapping is in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
 
-> [!NOTE]
-> **Status: in development (M0–M5 of M8 done).** Built and tested: resilient ingestion of prices, news, SEC 8-K events and FRED macro vintages into a bitemporal store, FinBERT sentiment, a point-in-time feature store, daily signals (rule-based baseline and calibrated LightGBM), a volatility forecasting model, reproducible walk-forward backtests, and risk and position size on every signal. The API and the UI are still planned (see [Roadmap](#roadmap)).
+> [!WARNING]
+> **Status: failed proof of concept.** The trading idea didn't work. Over 2015–2025, after costs, the ML strategy returned **9.6% a year**, a simple rule **12.1%**, and just holding SPY **13.4%**. No return model I tested beat chance. Using these signals would have earned less than buying the index and doing nothing.
+>
+> The software does work: it runs end to end, has tests, and measures its own failure honestly. That engineering is what this repository has to show. **Not investment advice.**
 
-## How this project evolved
+[[`Results`](#the-result-it-did-not-beat-the-market)] [[`What worked`](#what-did-work)] [[`Screens`](#screens)] [[`DDIA design`](#how-ddia-shapes-the-design)] [[`Quick start`](#quick-start)] [[`Engineering journal`](docs/engineering-journal.md)] [[`ADRs`](docs/adr/)]
 
-The plan was to predict which stocks beat the market. The measurements said otherwise, so the project changed course. Each turn is written up in the [engineering journal](docs/engineering-journal.md) with the numbers that caused it:
+![Signals screen: each S&P 500 stock with a plain-language outlook, suggested position size and bad-day loss](docs/img/signals.png)
 
-- **The return model lost to a simple rule and to SPY** (9.6% vs 12.1% vs 13.4% a year, after costs). A leakage control test showed the harness was sound, so the result was real ([backtest](docs/results/backtest.md)).
-- **A selection protocol fixed in advance found no return model worth keeping.** Six variants, every one recorded; none had a rank IC distinguishable from noise (best t-stat 1.1), so none was selected and the 2023+ holdout was never opened ([model selection](docs/results/ml-research.md)). An earlier run that had picked one was traced to an overstated t-stat and fixed before the holdout ([run 1](docs/results/ml-research-run1.md)).
-- **Volatility can be forecast, so ML now forecasts risk.** On 1.18M out-of-sample forecasts the model's QLIKE is 0.515, against 0.737 for trailing volatility and 0.638 for EWMA. It beats trailing volatility significantly but is statistically tied with EWMA, which stays as fallback and benchmark ([results](docs/results/volatility.md), [ADR-020](docs/adr/020-forecast-risk-not-returns.md)).
+## In 30 seconds
+
+| Question | Answer |
+|---|---|
+| What is it? | A pipeline that pulls free US market data, news and macro data, rates every S&P 500 stock daily, sizes a position by risk, and explains each rating with a local LLM. It comes with a web app. |
+| Did it make money? | **No.** Both strategies trailed buy-and-hold SPY after costs ([backtest](docs/results/backtest.md)). |
+| Did anything work? | Yes. ML forecasts **volatility** clearly better than trailing volatility, the LLM's answers can be checked number by number, and every derived table rebuilds byte-identically offline. |
+| Why keep it public? | It shows how to build a data-intensive system that can't fool itself: point-in-time data, reproducible backtests, a model-selection protocol fixed in advance, and a holdout that was never opened because nothing earned it. |
+
+## The result: it did not beat the market
+
+50 large caps, walk-forward out of sample from 2015-01-09 to 2025-11-24, top 10 stocks rebalanced every 5 sessions, 5 bps costs per unit of turnover. Every number comes from [`scripts/backtest_report.py`](scripts/backtest_report.py) on a fixed snapshot and is reproducible ([full report](docs/results/backtest.md)).
+
+| After costs | LightGBM | Simple rule | SPY buy & hold |
+|---|---|---|---|
+| Annual return (CAGR) | 9.6% | 12.1% | **13.4%** |
+| Sharpe | 0.65 | 0.70 | **0.80** |
+| Max drawdown | -35.6% | **-31.3%** | -33.7% |
+| Excess return vs SPY | -3.9% / yr | -1.3% / yr | n/a |
+
+Why it failed, in the order it was found ([engineering journal](docs/engineering-journal.md)):
+
+1. **The model lost to the simple rule it was meant to beat.** Its probabilities were well calibrated (ECE 0.030), but with a Brier score of 0.251 they barely moved away from 50%. The features carry almost no information about 5-day relative returns.
+2. **The harness isn't the problem.** A leakage-control test shows the same pipeline would report an information ratio above 5 if a future price leaked into a feature. Dull numbers are what an honest pipeline on public daily data produces.
+3. **Searching harder didn't help.** A selection protocol fixed in advance tried six variants and recorded every one. None had a rank IC distinguishable from noise (best t-stat 1.1), so none was selected and the 2023+ holdout stayed sealed ([model selection](docs/results/ml-research.md)).
+
+Known limits that make even these numbers optimistic: survivorship bias (the 50 stocks were picked today), no news or macro in this run, and prices as they are known today rather than as first published ([limitations](docs/results/backtest.md#limitations)).
+
+## What did work
+
+| Piece | Evidence |
+|---|---|
+| **Volatility forecasting.** ML predicts risk better than trailing volatility. This became the input for position sizing. | QLIKE 0.515 vs 0.737 (trailing) and 0.638 (EWMA) on 1.18M out-of-sample forecasts. Statistically tied with EWMA, which stays as the fallback ([results](docs/results/volatility.md), [ADR-020](docs/adr/020-forecast-risk-not-returns.md)) |
+| **Grounded LLM explanations.** A free local model (Ollama, `qwen3:4b`) explains a signal and may quote only numbers that deterministic tools returned. | 12/12 valid answers, 11/12 fully grounded (151 of 152 numbers traced), first token after 2.6 s p50 on a laptop ([evaluation](docs/ml/grounding-eval.md), [ADR-018](docs/adr/018-llm-grounding-and-ethics.md)) |
+| **Reproducible derived data.** `copilot rebuild` drops every derived table and rebuilds it from the raw log with zero network calls. | 165,520 feature rows reproduced with an identical digest ([benchmark](docs/perf/rebuild.md)) |
+| **Sentiment at laptop speed.** FinBERT scores news headlines. | PyTorch 69 sentences/s vs ONNX 22 on Apple M2, so the "faster" ONNX path lost ([benchmark](docs/perf/finbert.md)) |
+
+## Screens
+
+The web app is written for someone who has never traded: plain labels, and an "i" next to every figure that says what it shows and how to read it.
+
+<details>
+<summary><b>Ticker page</b>: plain-words summary, candles with the safety exit, risk ledger</summary>
+
+![Ticker page for AAPL: a plain-language summary, a 12-month candle chart with the stop price, and the signal's risk figures](docs/img/ticker.png)
+
+</details>
+
+<details>
+<summary><b>Data quality</b>: the nightly audit lists bad or missing prices instead of hiding them</summary>
+
+![Data quality page: counts of missing sessions, suspicious jumps and provider disagreements, with the affected stocks](docs/img/data-quality.png)
+
+</details>
+
+Also in the app: backtests next to SPY (idempotent, so a double click runs one test), watchlists with edit-conflict handling, and live refresh when a new session lands.
 
 ## How DDIA shapes the design
 
@@ -28,7 +83,8 @@ The core thesis: **raw market data is an immutable, bitemporal system of record.
 | Retry storms, circuit breakers, token buckets (ch. 2) | Free data APIs allow as little as 25–1000 requests per day | Per-provider token bucket in Redis, backoff with jitter, circuit breaker, provider fallback chain. `/explain` sheds load: over the cap, 503 + `Retry-After` at once | [005](docs/adr/005-overload-protection.md) |
 | Network calls are not function calls (ch. 5, 9) | Timeouts with unknown outcomes, partial failures | Explicit timeouts, typed transient/permanent errors, retries for idempotent calls only | [004](docs/adr/004-network-failures.md) |
 | Percentiles and tail latency amplification (ch. 2) | One slow upstream call slows the whole user request | No external API on a user request path. SLOs defined at p95/p99 | [003](docs/adr/003-nonfunctional-requirements.md) |
-| End-to-end idempotency (ch. 13) | Double clicks and retries starting duplicate backtests | `Idempotency-Key` generated in React, enforced by a `UNIQUE` constraint in Postgres | [008](docs/adr/008-idempotent-writes.md) |
+| End-to-end idempotency (ch. 13) | Double clicks and retries starting duplicate backtests | `Idempotency-Key` created when the form opens in React, enforced by a `UNIQUE` constraint in Postgres. A browser test caught a double click getting past the disabled button; the key still made it one backtest | [008](docs/adr/008-idempotent-writes.md) |
+| Lost updates and compare-and-set (ch. 8) | Two tabs saving the same watchlist, one silently erasing the other | Version as `ETag`, `If-Match` required, `UPDATE ... WHERE version = ...`; on 412 the UI shows both versions and lets the user choose | [013](docs/adr/013-optimistic-concurrency.md) |
 | Leases and fencing tokens (ch. 9) | A paused "zombie" worker overwriting newer results | Redis lease + monotonically increasing fencing token checked by the database | [011](docs/adr/011-leases-and-fencing.md) |
 | Batch: immutable inputs, deterministic outputs (ch. 11) | Backtests that can't be reproduced | Backtest = pure function of a content-addressed Parquet snapshot, config, code version and seed. Results cached by that key, never overwritten | [009](docs/adr/009-deterministic-batch.md) |
 | Materialized views (ch. 12) | The signals screen needs one fast read, not five joins | `derived.signal_dashboard`, refreshed `CONCURRENTLY` after each signal run | — |
@@ -38,23 +94,7 @@ The core thesis: **raw market data is an immutable, bitemporal system of record.
 | Doing the right thing (ch. 14) | An LLM writes fluent numbers it never saw | A free local model may only quote deterministic tool outputs; a grounding check lists every number it cannot trace, and the answer has a fixed, validated shape | [018](docs/adr/018-llm-grounding-and-ethics.md) |
 | Timeliness vs integrity (ch. 13) | Free data is late or wrong sometimes | Integrity enforced by DB constraints and quarantine. Staleness shown explicitly in the API. Nightly audit (missing sessions, unadjusted splits, sources that disagree) at `/v1/admin/data-quality` | [016](docs/adr/016-integrity-and-quarantine.md) |
 
-Ten more ideas, the evidence required for each, and the milestone where it lands are in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
-
-## Planned capabilities
-
-Implemented so far:
-
-- **Daily signals** per stock: a momentum + sentiment baseline and a calibrated LightGBM probability of beating SPY over 5 sessions, each traceable to the exact feature row it came from. Only S&P 500 members of that session are scored. When the model has had no edge in its recent calibration window, calibration gives every stock the same probability (the base rate) and the job logs a warning instead of inventing a ranking. On the latest session in our data that is the case, so the model's book is all cash.
-- **Walk-forward backtests** with transaction costs, always next to buy-and-hold SPY. [Measured results](docs/results/backtest.md): on 50 large caps (2015–2025, after costs) LightGBM returned 9.6% a year, the baseline 12.1%, SPY 13.4%. Neither beats the benchmark, and the report says so.
-- **Volatility forecasts** per stock over the next 21 sessions (LightGBM on log volatility), always reported next to trailing and EWMA volatility ([results](docs/results/volatility.md)). This is the input for position sizing.
-- **Risk and position size on every signal**: volatility-targeted weight (model forecast, EWMA fallback), limited by a capped fractional Kelly where the model gives a probability; historical VaR and CVaR; an ATR stop and the drawdown at it; caps per position, per sector and in total. The database rejects a signal stored without a weight.
-
-- **LLM explanations**, streamed over SSE (`POST /v1/explain`): a free local model (Ollama, `qwen3:4b`) gathers facts with four read-only tools and writes a thesis, risks and invalidation conditions. Every number in the answer is checked against the tool outputs, and the ones it can't trace are listed. On 12 real cases: 12/12 valid answers, 9/12 fully grounded (141 of 146 numbers), but slow: the first answer token takes about 3 minutes on a laptop, far over the 2 s target ([evaluation](docs/ml/grounding-eval.md), [ADR-018](docs/adr/018-llm-grounding-and-ethics.md)).
-- **REST API** for tickers and bars (with staleness), signals (cursor pages), idempotent backtests, watchlists with ETags, change notifications over SSE (`/v1/events`) and the nightly data quality report (`/v1/admin/data-quality`).
-
-Still planned:
-
-- **Web app** (M7): signals screen, explanations, watchlists, data quality screen.
+Ten more ideas, the evidence required for each, and the milestone where each lands are in [`DDIA_PLAYBOOK.md`](DDIA_PLAYBOOK.md).
 
 ## Architecture
 
@@ -75,14 +115,32 @@ Still planned:
                                              → Parquet snapshots + DuckDB
 ```
 
-A single node on purpose ([ADR-002](docs/adr/002-single-node-modular-monolith.md)). About 520 tickers (S&P 500 + SPY + sector ETFs) × 20 years of daily bars is roughly 2.6M rows, which one PostgreSQL instance handles comfortably. The bottleneck is external API rate limits, not the database.
+It runs on a single node on purpose ([ADR-002](docs/adr/002-single-node-modular-monolith.md)). About 520 tickers × 20 years of daily bars is roughly 2.6M rows, which one PostgreSQL instance handles comfortably. The bottleneck is external API rate limits, not the database.
+
+**Deliberately not used:**
+
+| Not used | Why not | When it would be |
+|---|---|---|
+| Microservices | One team, so module boundaries are enough | Multiple teams with independent deploy cycles |
+| Kafka | One producer, one consumer. A transactional outbox is enough | Many consumers, stream replay, CDC into other systems |
+| Replication / sharding | ~2.6M rows fit in memory. Derived data is rebuildable | Tick data, HA requirements |
+| Temporal | Idempotent steps + job checkpoints in Postgres cover the need | >20 pipelines with DAG dependencies |
 
 ## Quick start
 
-Requires Docker and [uv](https://docs.astral.sh/uv/). Copy `backend/.env.example` to `backend/.env` and set `COPILOT_CONTACT_USER_AGENT` to a value with your contact details: Wikipedia and SEC EDGAR refuse requests without one. No API key is needed for prices (yfinance is the fallback). News and macro need free Finnhub and FRED keys.
+Requires Docker, [uv](https://docs.astral.sh/uv/) and Node 22. Optional: [Ollama](https://ollama.com) for explanations.
+
+**1. Start the stack** (Postgres, Redis, API on `:8000`, worker):
 
 ```bash
-make up && make migrate                      # Postgres, Redis, API on :8000
+make up && make migrate
+curl -s localhost:8000/health/ready
+# {"status":"ok","checks":{"database":"ok","redis":"ok"}}
+```
+
+**2. Load some data.** Copy `backend/.env.example` to `backend/.env` first and set `COPILOT_CONTACT_USER_AGENT` to a value with your contact details, because Wikipedia and SEC EDGAR refuse requests without one. Prices need no API key (yfinance is the fallback). News and macro data need free Finnhub and FRED keys.
+
+```bash
 cd backend
 uv run copilot universe load                 # S&P 500 members, past and present, plus ETFs
 uv run copilot ingest backfill --from 2023-01-01 --tickers AAPL,MSFT,SPY
@@ -91,13 +149,21 @@ uv run copilot snapshot export --from 2024-01-02 --tickers AAPL,MSFT   # prints 
 uv run copilot rebuild --from 2024-01-02     # drop + rebuild derived data offline: "(identical)"
 ```
 
-Explanations need [Ollama](https://ollama.com) running locally with a tool-calling model: `ollama pull qwen3:4b` (free, about 2.5 GB). Everything else works without it.
+A backtest needs about two years of features before its first out-of-sample session: `uv run copilot backtest run --snapshot <id>`.
 
-A backtest needs about two years of features before its first out-of-sample session: `uv run copilot backtest run --snapshot <id>`. Tests: `make lint` and `make test` (integration tests start containers).
+**3. Open the web app:**
+
+```bash
+make web    # http://localhost:5173, proxies /v1 to the API
+```
+
+**4. Optional, explanations:** `ollama pull qwen3:4b` (free, about 2.5 GB). Everything else works without it.
+
+**Checks:** `make lint` and `make test` for the backend (integration tests start containers through testcontainers); `make web-lint`, `make web-test` and `npm run e2e` (in `frontend/`) for the web app. CI also builds the Docker image and starts the full stack.
 
 ## Data sources
 
-US market only, by design: a niche the free data ecosystem covers well (official SEC filings, Federal Reserve macro data, deep daily price history). All free tiers. Limits and the reasoning behind each choice are in [`RESEARCH.md`](RESEARCH.md).
+US market only, by design. Free tiers only. Limits and reasoning are in [`RESEARCH.md`](RESEARCH.md).
 
 | Need | Primary | Fallback |
 |---|---|---|
@@ -110,39 +176,23 @@ US market only, by design: a niche the free data ecosystem covers well (official
 
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, PostgreSQL, Redis, ARQ, httpx, tenacity
 - **Analytics and ML:** pandas, NumPy, SciPy, scikit-learn, LightGBM, pandera, DuckDB, PyArrow, exchange_calendars
-- **AI:** FinBERT (PyTorch, with an ONNX export for torch-free deployment), Ollama with a local open model (tool calling, JSON-schema output), free to run
+- **AI:** FinBERT (PyTorch, with an ONNX export for torch-free deployment), Ollama with a local open model (tool calling, JSON-schema output)
 - **Frontend:** React, TypeScript (strict), Vite, TanStack Query, lightweight-charts
 - **Quality:** pytest, hypothesis, testcontainers, respx, Playwright, Vitest, ruff, mypy `--strict`
 - **Ops:** Docker Compose, GitHub Actions, structlog, OpenTelemetry, Prometheus
 
-## What this project deliberately does not do
-
-Knowing when *not* to use a tool matters as much as knowing the tool.
-
-| Not used | Why not | When it would be |
-|---|---|---|
-| Microservices | One team, so module boundaries are enough | Multiple teams with independent deploy cycles |
-| Kafka | One producer, one consumer. A transactional outbox is enough | Many consumers, stream replay, CDC into other systems |
-| Replication / sharding | ~2.6M rows fit in memory. Derived data is rebuildable | Tick data, HA requirements |
-| Temporal | Idempotent steps + job checkpoints in Postgres cover the need | >20 pipelines with DAG dependencies |
-
 ## Roadmap
 
-- [x] Data provider research and project selection
-- [x] DDIA design playbook
-- [x] M0 Foundation: project skeleton, CI, Docker Compose, first ADRs
-- [x] M1 Ingestion: providers, rate limiting, fallback, bitemporal storage
-- [x] M2 News, SEC 8-K events and FinBERT sentiment ([evaluation](docs/ml/finbert-eval.md), [benchmark](docs/perf/finbert.md))
-- [x] M3 Point-in-time features and macro ([feature catalog](docs/features.md))
-- [x] M4 Signals and walk-forward backtests ([results](docs/results/backtest.md), [model selection](docs/results/ml-research.md), [volatility](docs/results/volatility.md))
-- [x] M5 Risk and position sizing
-- [x] M6 API and LLM explanations ([grounding evaluation](docs/ml/grounding-eval.md))
-- [ ] M7 Frontend
-- [ ] M8 Load tests, measured results, final docs
+- [x] M0–M3: foundation, resilient ingestion, news + FinBERT sentiment, point-in-time features and macro
+- [x] M4: signals and walk-forward backtests ([results](docs/results/backtest.md), [model selection](docs/results/ml-research.md), [volatility](docs/results/volatility.md))
+- [x] M5: risk and position sizing
+- [x] M6: API and LLM explanations ([grounding evaluation](docs/ml/grounding-eval.md))
+- [x] M7: web app
+- [ ] M8: load tests and final measurements
 
 ## Disclaimer
 
-This is an educational and research project. **It is not investment advice.** Backtested results don't guarantee future performance, and free market data can be delayed, incomplete or wrong.
+This is an educational and research project, and **it is not investment advice.** Its own backtests show it would have underperformed the index. Past results don't guarantee future performance, and free market data can be delayed, incomplete or wrong.
 
 ---
 

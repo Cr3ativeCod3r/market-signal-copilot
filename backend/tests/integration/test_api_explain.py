@@ -56,75 +56,112 @@ async def seeded(engine: AsyncEngine) -> None:
     await seed_tool_data(engine)
 
 
+MODEL_PICKS = {"explain_prefetch_tools": ["get_signal", "get_risk"]}
+"""Settings that leave news and backtests for the model to ask for."""
+
+
 async def post(
-    api_factory: Any, script: list[AssistantTurn | ProviderError], **body: Any
+    api_factory: Any,
+    script: list[AssistantTurn | ProviderError],
+    settings: dict[str, Any] | None = None,
+    symbol: str = "toola",
+    **body: Any,
 ) -> tuple[Any, FakeLLM]:
     llm = FakeLLM(script)
     app = api_factory(
-        NOW, llm=llm, explain_signal_model=SIGNAL_MODEL, sentiment_model_version=SENTIMENT_MODEL
+        NOW,
+        llm=llm,
+        explain_signal_model=SIGNAL_MODEL,
+        sentiment_model_version=SENTIMENT_MODEL,
+        **(settings or {}),
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
-        response = await c.post("/v1/explain", json={"symbol": "toola", **body})
+        response = await c.post("/v1/explain", json={"symbol": symbol, **body})
     return response, llm
 
 
-async def test_tools_then_a_grounded_explanation(seeded: None, api_factory: Any) -> None:
-    response, llm = await post(
-        api_factory, [calls("get_signal", "get_risk"), DONE, answer(ANSWER)], question="Why?"
-    )
+async def test_all_tools_prefetched_then_a_grounded_explanation(
+    seeded: None, api_factory: Any
+) -> None:
+    response, llm = await post(api_factory, [answer(ANSWER)], question="Why?")
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     events = parse_sse(response.text)
     names = [name for name, _ in events]
-    assert names[0] == "started"
-    assert names[1:3] == ["tool", "tool"]
-    assert set(names[3:-1]) == {"token"}
+    assert names[:5] == ["started", "tool", "tool", "tool", "tool"]
+    assert set(names[5:-1]) == {"token"}
     assert names[-1] == "explanation"
     assert events[0][1]["disclaimer"].endswith("Not investment advice.")
-    assert all(data["ok"] for name, data in events if name == "tool")
+    tools = [(d["name"], d["ok"], d["by_service"]) for n, d in events if n == "tool"]
+    assert tools == [
+        ("get_signal", True, True),
+        ("get_risk", True, True),
+        ("get_news", True, True),
+        ("get_backtest", True, True),
+    ]
     assert "".join(d["text"] for n, d in events if n == "token") == json.dumps(ANSWER)
     final = events[-1][1]
     assert final["explanation"]["stance"] == "mixed"
     assert final["grounding"] == {"grounded": True, "checked": 6, "ungrounded": []}
-    # The tool results went back to the model before it answered.
-    answer_call = llm.calls[-1]
+    # One model turn: the answer, with every fact already in the prompt.
+    (answer_call,) = llm.calls
     assert answer_call.tools == ()
     assert answer_call.output_schema is not None
+    prompt = answer_call.conversation.messages[0]
+    assert isinstance(prompt, UserMessage)
+    assert "0.5312" in prompt.text
+    assert "toola-up" in prompt.text  # the news headline
+
+
+async def test_the_model_may_ask_for_tools_left_out_of_the_prefetch(
+    seeded: None, api_factory: Any
+) -> None:
+    response, llm = await post(api_factory, [calls("get_news"), answer(ANSWER)], MODEL_PICKS)
+
+    events = parse_sse(response.text)
+    tools = [(d["name"], d["by_service"]) for n, d in events if n == "tool"]
+    assert tools == [("get_signal", True), ("get_risk", True), ("get_news", False)]
+    assert events[-1][0] == "explanation"
+    gather, answer_call = llm.calls
+    assert {t.name for t in gather.tools} == {"get_news", "get_backtest"}
+    assert gather.max_tokens == 256
     assert any(isinstance(m, ToolResults) for m in answer_call.conversation.messages)
+
+
+async def test_model_may_answer_without_extra_tools(seeded: None, api_factory: Any) -> None:
+    response, llm = await post(api_factory, [DONE, answer(ANSWER)], MODEL_PICKS)
+
+    events = parse_sse(response.text)
+    assert [d["by_service"] for n, d in events if n == "tool"] == [True, True]
+    assert events[-1][1]["grounding"]["grounded"] is True
+    assert len(llm.calls) == 2
+
+
+async def test_a_tool_error_is_reported_and_the_run_continues(
+    seeded: None, api_factory: Any
+) -> None:
+    response, _ = await post(api_factory, [answer(ANSWER)], symbol="TOOLN")
+
+    events = parse_sse(response.text)
+    signal = next(d for n, d in events if n == "tool" and d["name"] == "get_signal")
+    assert signal["ok"] is False
+    assert "No signal for TOOLN" in signal["error"]
+    assert events[-1][0] == "explanation"
 
 
 async def test_invented_numbers_are_reported(seeded: None, api_factory: Any) -> None:
     made_up = {**ANSWER, "thesis": "The price should reach 120 within a month, score 0.7."}
 
-    response, _ = await post(api_factory, [calls("get_signal", "get_risk"), DONE, answer(made_up)])
+    response, _ = await post(api_factory, [answer(made_up)])
 
     grounding = parse_sse(response.text)[-1][1]["grounding"]
     assert grounding["grounded"] is False
     assert grounding["ungrounded"] == ["120"]
 
 
-async def test_service_gathers_facts_when_the_model_calls_no_tool(
-    seeded: None, api_factory: Any
-) -> None:
-    response, llm = await post(api_factory, [DONE, answer(ANSWER)])
-
-    events = parse_sse(response.text)
-    tools = [d for n, d in events if n == "tool"]
-    assert [(t["name"], t["by_service"]) for t in tools] == [
-        ("get_signal", True),
-        ("get_risk", True),
-    ]
-    assert events[-1][1]["grounding"]["grounded"] is True
-    prompt = llm.calls[-1].conversation.messages
-    assert any(isinstance(m, UserMessage) and "0.5312" in m.text for m in prompt)
-
-
 async def test_a_malformed_answer_gets_one_repair(seeded: None, api_factory: Any) -> None:
-    response, llm = await post(
-        api_factory,
-        [calls("get_signal"), DONE, answer("Sure! The stock is great."), answer(ANSWER)],
-    )
+    response, llm = await post(api_factory, [answer("Sure! The stock is great."), answer(ANSWER)])
 
     names = [n for n, _ in parse_sse(response.text)]
     assert "retry" in names
@@ -135,26 +172,11 @@ async def test_a_malformed_answer_gets_one_repair(seeded: None, api_factory: Any
 
 
 async def test_two_malformed_answers_fail(seeded: None, api_factory: Any) -> None:
-    response, _ = await post(
-        api_factory, [calls("get_signal"), DONE, answer("not json"), answer('{"thesis": 1}')]
-    )
+    response, _ = await post(api_factory, [answer("not json"), answer('{"thesis": 1}')])
 
     name, data = parse_sse(response.text)[-1]
     assert name == "error"
     assert data["code"] == "invalid_output"
-
-
-async def test_a_tool_error_is_reported_and_the_run_continues(
-    seeded: None, api_factory: Any
-) -> None:
-    bad = AssistantTurn("", (ToolCall("call_0", "get_signal", {"symbol": "TOOLN"}),), "tool_use")
-
-    response, _ = await post(api_factory, [bad, calls("get_signal"), DONE, answer(ANSWER)])
-
-    tools = [d for n, d in parse_sse(response.text) if n == "tool"]
-    assert tools[0]["ok"] is False
-    assert "No signal for TOOLN" in tools[0]["error"]
-    assert tools[1]["ok"] is True
 
 
 async def test_llm_timeout_ends_the_stream_with_a_retryable_error(
@@ -163,8 +185,8 @@ async def test_llm_timeout_ends_the_stream_with_a_retryable_error(
     response, _ = await post(api_factory, [ProviderTimeout("fake", "read timed out")])
 
     events = parse_sse(response.text)
-    assert [n for n, _ in events] == ["started", "error"]
-    assert events[1][1] == {
+    assert [n for n, _ in events] == ["started", "tool", "tool", "tool", "tool", "error"]
+    assert events[-1][1] == {
         "code": "llm_timeout",
         "detail": "The language model failed: read timed out",
         "retryable": True,
@@ -200,7 +222,7 @@ class GatedLLM(FakeLLM):
 
 
 async def test_requests_over_the_cap_are_shed(seeded: None, api_factory: Any) -> None:
-    llm = GatedLLM([calls("get_signal", "get_risk"), DONE, answer(ANSWER)] * 2)
+    llm = GatedLLM([answer(ANSWER)] * 2)
     app = api_factory(
         NOW,
         llm=llm,

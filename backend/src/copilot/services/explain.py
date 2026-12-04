@@ -2,12 +2,12 @@
 
 Two phases, both streamed:
 
-1. **Gather.** The model sees the question and the four analysis tools
-   and calls what it needs, for up to ``max_tool_rounds`` turns. Each
-   call is reported as a ``ToolUsed`` event. If the model calls no tool
-   at all (small local models sometimes answer straight away), the
-   service runs ``get_signal`` and ``get_risk`` itself, so the answer is
-   still built on our data and not on the model's memory.
+1. **Gather.** The service reads the tools itself before the model
+   starts: by default all four. Measured with ``scripts/eval_grounding.py``,
+   letting a small local model pick its tools cost a full model turn and
+   it still asked for news in 0 of 12 cases, news questions included.
+   Tools left out of ``prefetch`` are offered to the model in short,
+   token-capped turns. Every call is reported as a ``ToolUsed`` event.
 2. **Answer.** With tools off, the model writes the explanation as JSON
    in the ``Explanation`` schema. Its tokens stream as ``Token`` events.
    The answer is validated; a rejected one gets one repair attempt with
@@ -21,7 +21,7 @@ them.
 
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -64,7 +64,12 @@ invalidation and stance. Use only the tool results above and quote their
 numbers exactly; do no arithmetic. stance is "supports", "mixed" or
 "contradicts": whether the news and backtest support the signal."""
 
-FALLBACK_TOOLS = ("get_signal", "get_risk")
+ALL_TOOLS = ("get_signal", "get_risk", "get_news", "get_backtest")
+"""The default prefetch: the service reads every tool before the model starts."""
+
+
+def prefetch_args(name: str, symbol: str) -> dict[str, Any]:
+    return {} if name == "get_backtest" else {"symbol": symbol}
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +87,7 @@ class ToolUsed:
     ok: bool
     error: str | None = None
     by_service: bool = False
-    """True when the service called it because the model called nothing."""
+    """True when the service called it itself (prefetch), not the model."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,9 +132,12 @@ class _Run:
         self.output_tokens += turn.output_tokens
 
 
-def user_prompt(symbol: str, question: str | None) -> str:
+def user_prompt(symbol: str, question: str | None, facts: dict[str, Any]) -> str:
     ask = question.strip() if question else "Why is the signal what it is, and what are the risks?"
-    return f"Stock: {symbol}\nQuestion: {ask}"
+    return (
+        f"Stock: {symbol}\nQuestion: {ask}\n\n"
+        f"Tool results already gathered:\n{json.dumps(facts, indent=1)}"
+    )
 
 
 def answer_text(explanation: Explanation) -> str:
@@ -138,18 +146,33 @@ def answer_text(explanation: Explanation) -> str:
 
 
 class Explainer:
-    def __init__(self, llm: LLMProvider, *, max_tool_rounds: int) -> None:
+    def __init__(
+        self,
+        llm: LLMProvider,
+        *,
+        max_tool_rounds: int,
+        gather_max_tokens: int,
+        prefetch: Sequence[str] = ALL_TOOLS,
+    ) -> None:
         self._llm = llm
         self._max_tool_rounds = max_tool_rounds
+        self._gather_max_tokens = gather_max_tokens
+        self._prefetch_tools = tuple(prefetch)
 
     async def explain(
         self, ctx: ToolContext, symbol: str, question: str | None = None
     ) -> AsyncIterator[ExplainEvent]:
         started = time.perf_counter()
         yield Started(symbol, self._llm.name, ctx.signal_model)
-        run = _Run(Conversation(SYSTEM_PROMPT).add(UserMessage(user_prompt(symbol, question))))
+        run = _Run(Conversation(SYSTEM_PROMPT))
         try:
-            async for event in self._gather(ctx, symbol, run):
+            facts: dict[str, Any] = {}
+            async for event in self._prefetch(ctx, symbol, run, facts):
+                yield event
+            run.conversation = run.conversation.add(
+                UserMessage(user_prompt(symbol, question, facts))
+            )
+            async for event in self._gather(ctx, run):
                 yield event
             async for event in self._answer(run, started):
                 yield event
@@ -165,15 +188,50 @@ class Explainer:
                 return event
         raise ProviderUnavailable(self._llm.name, "stream ended without a turn")
 
-    async def _gather(
-        self, ctx: ToolContext, symbol: str, run: _Run
+    async def _prefetch(
+        self, ctx: ToolContext, symbol: str, run: _Run, facts: dict[str, Any]
     ) -> AsyncIterator[ExplainEvent]:
-        tools = tool_specs()
+        """The facts every explanation needs, read before the model starts.
+
+        Letting the model ask for them costs a full model turn (often
+        hundreds of tokens of preamble) to learn what we already know it
+        needs. Reading them here takes milliseconds.
+        """
+        for name in self._prefetch_tools:
+            args = prefetch_args(name, symbol)
+            outcome = await run_tool(ctx, ToolCall(f"prefetch_{name}", name, args))
+            error = outcome.result.content if outcome.result.is_error else None
+            yield ToolUsed(name, args, error is None, error, by_service=True)
+            if outcome.data is not None:
+                data = outcome.data.model_dump(mode="json")
+                run.outputs.append(data)
+                facts[name] = data
+            else:
+                facts[name] = {"error": error}
+
+    async def _gather(self, ctx: ToolContext, run: _Run) -> AsyncIterator[ExplainEvent]:
+        """Short turns in which the model may ask for news or a backtest.
+
+        Output is capped at ``gather_max_tokens``: these turns only pick
+        tools. Whatever prose the model writes here is discarded, so
+        there is no point letting it write much.
+        """
+        tools = [t for t in tool_specs() if t.name not in self._prefetch_tools]
+        if not tools:
+            return
+        names = " or ".join(t.name for t in tools)
+        run.conversation = run.conversation.add(
+            UserMessage(
+                f"If the question needs more data, call {names} now. Otherwise reply: ready."
+            )
+        )
         for _ in range(self._max_tool_rounds):
-            turn = await self._turn(run.conversation, tools=tools)
+            turn = await self._turn(
+                run.conversation, tools=tools, max_tokens=self._gather_max_tokens
+            )
             run.count(turn)
             if not turn.tool_calls:
-                break
+                return
             results = []
             for call in turn.tool_calls:
                 outcome = await run_tool(ctx, call)
@@ -183,22 +241,6 @@ class Explainer:
                 error = outcome.result.content if outcome.result.is_error else None
                 yield ToolUsed(call.name, call.input, error is None, error)
             run.conversation = run.conversation.add(turn, ToolResults(tuple(results)))
-        if run.outputs:
-            return
-        gathered = {}
-        for name in FALLBACK_TOOLS:
-            outcome = await run_tool(ctx, ToolCall(f"service_{name}", name, {"symbol": symbol}))
-            error = outcome.result.content if outcome.result.is_error else None
-            yield ToolUsed(name, {"symbol": symbol}, error is None, error, by_service=True)
-            if outcome.data is not None:
-                data = outcome.data.model_dump(mode="json")
-                run.outputs.append(data)
-                gathered[name] = data
-        if gathered:
-            facts = json.dumps(gathered, indent=1)
-            run.conversation = run.conversation.add(
-                UserMessage(f"Tool results gathered for you:\n{facts}")
-            )
 
     async def _answer(self, run: _Run, started: float) -> AsyncIterator[ExplainEvent]:
         conversation = run.conversation.add(UserMessage(ANSWER_PROMPT))
