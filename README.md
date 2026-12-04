@@ -10,7 +10,7 @@ I tried to beat the S&P 500 with free data and machine learning. It didn't work,
 
 [[`Roadmap`](#roadmap-each-step-caused-the-next)] [[`Why it failed`](#why-it-failed)] [[`Screens`](#screens)] [[`DDIA design`](#design-every-rule-has-a-reason)] [[`Quick start`](#quick-start)] [[`Engineering journal`](docs/engineering-journal.md)] [[`ADRs`](docs/adr/)]
 
-![Project map. Build the data system (M0 to M3): foundation, ingestion, news sentiment and point-in-time features, all worked. Test the idea (M4): predicting returns failed, ML 9.6% a year against SPY 13.4%; a deliberate leak proved the test itself honest; a wider search of 6 models found none better than noise; the pivot to forecasting volatility worked. Ship what works (M5 to M7): risk and sizing, grounded LLM explanations and the web app worked; M8 load tests are planned. Verdict: the goal of beating the market was not reached, so this is a failed proof of concept, but it is a data system that measures itself honestly.](docs/img/project-map.svg)
+![How the project went, top to bottom. Build the data system: reliable data from free APIs, news sentiment with FinBERT and no peeking into the future all worked. Test the idea: beating the market with ML failed, 9.6% against SPY's 13.4% a year; the test itself was not broken; 6 more models did no better than luck; predicting risk instead worked. Ship what works: position size and risk per stock, AI explanations without made-up numbers and a web app for non-traders all worked; load tests are planned. Verdict: it did not beat the market, but it is an honest data system.](docs/img/project-map.svg)
 
 ## Roadmap: each step caused the next
 
