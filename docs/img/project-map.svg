@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Project map: what was built, what was tested, what worked and what failed</title>
+<rect x="0" y="0" width="1280" height="720" rx="16" fill="#f6f8fa"/>
+<text x="40" y="58" font-size="28" fill="#1f2328" font-weight="700">Project map</text>
+<text x="40" y="90" font-size="16" fill="#57606a">Each step: a question, a measurement, a decision recorded in an ADR.</text>
+<rect x="880" y="68" width="86" height="26" rx="13" fill="#dafbe1"/>
+<text x="892" y="86" font-size="14" fill="#1a7f37" font-weight="700">✓ worked</text>
+<rect x="978" y="68" width="86" height="26" rx="13" fill="#ffebe9"/>
+<text x="990" y="86" font-size="14" fill="#cf222e" font-weight="700">✗ failed</text>
+<rect x="1076" y="68" width="94" height="26" rx="13" fill="#eaeef2"/>
+<text x="1088" y="86" font-size="14" fill="#57606a" font-weight="700">○ planned</text>
+<circle cx="58" cy="158" r="18" fill="#1f2328"/>
+<text x="58" y="164" font-size="17" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="40" y="204" font-size="16" fill="#1f2328" font-weight="700">Build the</text>
+<text x="40" y="224" font-size="16" fill="#1f2328" font-weight="700">data system</text>
+<text x="40" y="246" font-size="13" fill="#57606a">Can the data be trusted?</text>
+<rect x="206" y="128" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="206" y="128" width="5" height="128" rx="2" fill="#1a7f37"/>
+<rect x="222" y="142" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="239" y="156" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M0</text>
+<text x="264" y="158" font-size="16" fill="#1f2328" font-weight="700">Foundation</text>
+<text x="222" y="184" font-size="13" fill="#57606a">Modular monolith, CI, Docker,</text>
+<text x="222" y="202" font-size="13" fill="#57606a">every decision written as ADR</text>
+<rect x="218" y="220" width="222" height="26" rx="6" fill="#dafbe1"/>
+<text x="228" y="238" font-size="13" fill="#1a7f37" font-weight="700">✓  19 ADRs, mypy --strict</text>
+<path d="M456 187.0 l6 5 l-6 5" fill="none" stroke="#8c959f" stroke-width="2"/>
+<rect x="468" y="128" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="468" y="128" width="5" height="128" rx="2" fill="#1a7f37"/>
+<rect x="484" y="142" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="501" y="156" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M1</text>
+<text x="526" y="158" font-size="16" fill="#1f2328" font-weight="700">Ingestion</text>
+<text x="484" y="184" font-size="13" fill="#57606a">5 free APIs: rate limits, retry,</text>
+<text x="484" y="202" font-size="13" fill="#57606a">fallback, append-only raw log</text>
+<rect x="480" y="220" width="222" height="26" rx="6" fill="#dafbe1"/>
+<text x="490" y="238" font-size="13" fill="#1a7f37" font-weight="700">✓  Crash mid-backfill: resumed</text>
+<path d="M718 187.0 l6 5 l-6 5" fill="none" stroke="#8c959f" stroke-width="2"/>
+<rect x="730" y="128" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="730" y="128" width="5" height="128" rx="2" fill="#1a7f37"/>
+<rect x="746" y="142" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="763" y="156" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M2</text>
+<text x="788" y="158" font-size="16" fill="#1f2328" font-weight="700">News sentiment</text>
+<text x="746" y="184" font-size="13" fill="#57606a">FinBERT scores headlines</text>
+<text x="746" y="202" font-size="13" fill="#57606a">on a laptop CPU</text>
+<rect x="742" y="220" width="222" height="26" rx="6" fill="#dafbe1"/>
+<text x="752" y="238" font-size="13" fill="#1a7f37" font-weight="700">✓  ONNX was 3x slower</text>
+<path d="M980 187.0 l6 5 l-6 5" fill="none" stroke="#8c959f" stroke-width="2"/>
+<rect x="992" y="128" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="992" y="128" width="5" height="128" rx="2" fill="#1a7f37"/>
+<rect x="1008" y="142" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="1025" y="156" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M3</text>
+<text x="1050" y="158" font-size="16" fill="#1f2328" font-weight="700">Point-in-time features</text>
+<text x="1008" y="184" font-size="13" fill="#57606a">Each value uses only data</text>
+<text x="1008" y="202" font-size="13" fill="#57606a">known at that moment</text>
+<rect x="1004" y="220" width="222" height="26" rx="6" fill="#dafbe1"/>
+<text x="1014" y="238" font-size="13" fill="#1a7f37" font-weight="700">✓  Offline rebuild: identical</text>
+<circle cx="58" cy="316" r="18" fill="#1f2328"/>
+<text x="58" y="322" font-size="17" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="40" y="362" font-size="16" fill="#1f2328" font-weight="700">Test the idea</text>
+<text x="40" y="382" font-size="16" fill="#1f2328" font-weight="700"></text>
+<text x="40" y="404" font-size="13" fill="#57606a">Can it beat the market?</text>
+<rect x="206" y="286" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="206" y="286" width="5" height="128" rx="2" fill="#cf222e"/>
+<rect x="222" y="300" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="239" y="314" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M4</text>
+<text x="264" y="316" font-size="16" fill="#1f2328" font-weight="700">Predict returns</text>
+<text x="222" y="342" font-size="13" fill="#57606a">ML vs a simple rule vs</text>
+<text x="222" y="360" font-size="13" fill="#57606a">just holding SPY, after costs</text>
+<rect x="218" y="378" width="222" height="26" rx="6" fill="#ffebe9"/>
+<text x="228" y="396" font-size="13" fill="#cf222e" font-weight="700">✗  ML 9.6%/yr, SPY 13.4%/yr</text>
+<path d="M456 345.0 l6 5 l-6 5" fill="none" stroke="#8c959f" stroke-width="2"/>
+<rect x="468" y="286" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="468" y="286" width="5" height="128" rx="2" fill="#1a7f37"/>
+<rect x="484" y="300" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="501" y="314" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M4</text>
+<text x="526" y="316" font-size="16" fill="#1f2328" font-weight="700">Test the test</text>
+<text x="484" y="342" font-size="13" fill="#57606a">Is the bad result a bug?</text>
+<text x="484" y="360" font-size="13" fill="#57606a">Leak future data on purpose</text>
+<rect x="480" y="378" width="222" height="26" rx="6" fill="#dafbe1"/>
+<text x="490" y="396" font-size="13" fill="#1a7f37" font-weight="700">✓  No bug: a leak shows IR 16-47</text>
+<path d="M718 345.0 l6 5 l-6 5" fill="none" stroke="#8c959f" stroke-width="2"/>
+<rect x="730" y="286" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="730" y="286" width="5" height="128" rx="2" fill="#cf222e"/>
+<rect x="746" y="300" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="763" y="314" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M4</text>
+<text x="788" y="316" font-size="16" fill="#1f2328" font-weight="700">Wider model search</text>
+<text x="746" y="342" font-size="13" fill="#57606a">6 variants, selection rule</text>
+<text x="746" y="360" font-size="13" fill="#57606a">fixed before looking</text>
+<rect x="742" y="378" width="222" height="26" rx="6" fill="#ffebe9"/>
+<text x="752" y="396" font-size="13" fill="#cf222e" font-weight="700">✗  0 of 6 beat noise</text>
+<path d="M980 345.0 l6 5 l-6 5" fill="none" stroke="#8c959f" stroke-width="2"/>
+<rect x="992" y="286" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="992" y="286" width="5" height="128" rx="2" fill="#1a7f37"/>
+<rect x="1008" y="300" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="1025" y="314" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M4</text>
+<text x="1050" y="316" font-size="16" fill="#1f2328" font-weight="700">Pivot: forecast risk</text>
+<text x="1008" y="342" font-size="13" fill="#57606a">Returns are noise, volatility</text>
+<text x="1008" y="360" font-size="13" fill="#57606a">persists. Predict that instead</text>
+<rect x="1004" y="378" width="222" height="26" rx="6" fill="#dafbe1"/>
+<text x="1014" y="396" font-size="13" fill="#1a7f37" font-weight="700">✓  QLIKE 0.515 vs 0.737 naive</text>
+<circle cx="58" cy="474" r="18" fill="#1f2328"/>
+<text x="58" y="480" font-size="17" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="40" y="520" font-size="16" fill="#1f2328" font-weight="700">Ship what</text>
+<text x="40" y="540" font-size="16" fill="#1f2328" font-weight="700">works</text>
+<text x="40" y="562" font-size="13" fill="#57606a">Make it usable</text>
+<rect x="206" y="444" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="206" y="444" width="5" height="128" rx="2" fill="#1a7f37"/>
+<rect x="222" y="458" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="239" y="472" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M5</text>
+<text x="264" y="474" font-size="16" fill="#1f2328" font-weight="700">Risk and sizing</text>
+<text x="222" y="500" font-size="13" fill="#57606a">Size, bad-day loss and stop</text>
+<text x="222" y="518" font-size="13" fill="#57606a">on every signal</text>
+<rect x="218" y="536" width="222" height="26" rx="6" fill="#dafbe1"/>
+<text x="228" y="554" font-size="13" fill="#1a7f37" font-weight="700">✓  DB rejects a signal w/o size</text>
+<path d="M456 503.0 l6 5 l-6 5" fill="none" stroke="#8c959f" stroke-width="2"/>
+<rect x="468" y="444" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="468" y="444" width="5" height="128" rx="2" fill="#1a7f37"/>
+<rect x="484" y="458" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="501" y="472" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M6</text>
+<text x="526" y="474" font-size="16" fill="#1f2328" font-weight="700">API + LLM explain</text>
+<text x="484" y="500" font-size="13" fill="#57606a">Local LLM may only quote</text>
+<text x="484" y="518" font-size="13" fill="#57606a">numbers that tools returned</text>
+<rect x="480" y="536" width="222" height="26" rx="6" fill="#dafbe1"/>
+<text x="490" y="554" font-size="13" fill="#1a7f37" font-weight="700">✓  11/12 fully grounded, 2.6 s</text>
+<path d="M718 503.0 l6 5 l-6 5" fill="none" stroke="#8c959f" stroke-width="2"/>
+<rect x="730" y="444" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="730" y="444" width="5" height="128" rx="2" fill="#1a7f37"/>
+<rect x="746" y="458" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="763" y="472" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M7</text>
+<text x="788" y="474" font-size="16" fill="#1f2328" font-weight="700">Web app</text>
+<text x="746" y="500" font-size="13" fill="#57606a">Plain words and an (i)</text>
+<text x="746" y="518" font-size="13" fill="#57606a">next to every figure</text>
+<rect x="742" y="536" width="222" height="26" rx="6" fill="#dafbe1"/>
+<text x="752" y="554" font-size="13" fill="#1a7f37" font-weight="700">✓  3 browser flows in CI</text>
+<path d="M980 503.0 l6 5 l-6 5" fill="none" stroke="#8c959f" stroke-width="2"/>
+<rect x="992" y="444" width="246" height="128" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-dasharray="5 4"/>
+<rect x="992" y="444" width="5" height="128" rx="2" fill="#d0d7de"/>
+<rect x="1008" y="458" width="34" height="20" rx="10" fill="#eaeef2"/>
+<text x="1025" y="472" font-size="12" fill="#57606a" font-weight="700" text-anchor="middle">M8</text>
+<text x="1050" y="474" font-size="16" fill="#1f2328" font-weight="700">Load tests</text>
+<text x="1008" y="500" font-size="13" fill="#57606a">p95/p99 under load,</text>
+<text x="1008" y="518" font-size="13" fill="#57606a">final measurements</text>
+<rect x="1004" y="536" width="222" height="26" rx="6" fill="#eaeef2"/>
+<text x="1014" y="554" font-size="13" fill="#57606a" font-weight="700">○  Planned</text>
+<rect x="40" y="604" width="590.0" height="86" rx="10" fill="#ffebe9" stroke="#cf222e" stroke-opacity="0.35"/>
+<text x="60" y="638" font-size="18" fill="#cf222e" font-weight="700">✗  Goal: beat the market. Not reached.</text>
+<text x="60" y="666" font-size="14" fill="#1f2328">Failed proof of concept: simply holding SPY earned more.</text>
+<rect x="650.0" y="604" width="590.0" height="86" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-opacity="0.35"/>
+<text x="670.0" y="638" font-size="18" fill="#1a7f37" font-weight="700">✓  What it proves</text>
+<text x="670.0" y="666" font-size="14" fill="#1f2328">A data system that measures itself honestly and can be rebuilt.</text>
+</svg>

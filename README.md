@@ -10,9 +10,9 @@ A signal, risk and position-sizing engine for US stocks, built to test one quest
 >
 > The software does work: it runs end to end, has tests, and measures its own failure honestly. That engineering is what this repository has to show. **Not investment advice.**
 
-[[`Results`](#the-result-it-did-not-beat-the-market)] [[`What worked`](#what-did-work)] [[`Screens`](#screens)] [[`DDIA design`](#how-ddia-shapes-the-design)] [[`Quick start`](#quick-start)] [[`Engineering journal`](docs/engineering-journal.md)] [[`ADRs`](docs/adr/)]
+[[`Roadmap`](#roadmap-what-was-done-in-order)] [[`Results`](#the-result-it-did-not-beat-the-market)] [[`What worked`](#what-did-work)] [[`Screens`](#screens)] [[`DDIA design`](#how-ddia-shapes-the-design)] [[`Quick start`](#quick-start)] [[`Engineering journal`](docs/engineering-journal.md)] [[`ADRs`](docs/adr/)]
 
-![Signals screen: each S&P 500 stock with a plain-language outlook, suggested position size and bad-day loss](docs/img/signals.png)
+![Project map. Build the data system (M0 to M3): foundation, ingestion, news sentiment and point-in-time features, all worked. Test the idea (M4): predicting returns failed, ML 9.6% a year against SPY 13.4%; a deliberate leak proved the test itself honest; a wider search of 6 models found none better than noise; the pivot to forecasting volatility worked. Ship what works (M5 to M7): risk and sizing, grounded LLM explanations and the web app worked; M8 load tests are planned. Verdict: the goal of beating the market was not reached, so this is a failed proof of concept, but it is a data system that measures itself honestly.](docs/img/project-map.svg)
 
 ## In 30 seconds
 
@@ -22,6 +22,25 @@ A signal, risk and position-sizing engine for US stocks, built to test one quest
 | Did it make money? | **No.** Both strategies trailed buy-and-hold SPY after costs ([backtest](docs/results/backtest.md)). |
 | Did anything work? | Yes. ML forecasts **volatility** clearly better than trailing volatility, the LLM's answers can be checked number by number, and every derived table rebuilds byte-identically offline. |
 | Why keep it public? | It shows how to build a data-intensive system that can't fool itself: point-in-time data, reproducible backtests, a model-selection protocol fixed in advance, and a holdout that was never opened because nothing earned it. |
+
+## Roadmap: what was done, in order
+
+Every step follows the same loop: **ask a question, measure, decide, and write the decision down** (an [ADR](docs/adr/) or a [journal entry](docs/engineering-journal.md)). Failed steps stay in the record.
+
+| # | Step | Question | Outcome | Details |
+|---|---|---|---|---|
+| M0 | Foundation | How should a solo, data-heavy app be structured? | ✅ One modular monolith, CI from day one, every decision written as an ADR | [ADR-002](docs/adr/002-single-node-modular-monolith.md) |
+| M1 | Ingestion | Can free, rate-limited APIs feed it reliably? | ✅ Token buckets, retries, fallbacks, append-only raw log. A crashed backfill resumed from its checkpoint | [journal §6](docs/engineering-journal.md#6-free-data-has-edges-you-only-find-by-running-it-m4) |
+| M2 | News sentiment | Can FinBERT run on a laptop? | ✅ Yes. The "faster" ONNX path was 3× slower, so PyTorch stays | [benchmark](docs/perf/finbert.md) |
+| M3 | Point-in-time features | Can future data leak into the past? | ✅ No: bitemporal reads plus property tests. An offline rebuild gives an identical digest | [ADR-006](docs/adr/006-bitemporal-point-in-time.md) |
+| M4 | Predict returns | Can ML beat a simple rule and SPY? | ❌ ML 9.6% a year, rule 12.1%, SPY 13.4% | [backtest](docs/results/backtest.md) |
+| M4 | Test the test | Is the bad result a bug? | ✅ No. A deliberately leaked future price shows up immediately (IR 16–47) | [journal §4](docs/engineering-journal.md#4-the-first-backtest-the-model-lost-to-a-simple-rule-m4) |
+| M4 | Wider model search | Does any of 6 variants work, with the rule fixed first? | ❌ None beat noise. The holdout was never opened | [model selection](docs/results/ml-research.md) |
+| M4 | Pivot | Can ML forecast risk instead? | ✅ Yes, clearly better than trailing volatility | [volatility](docs/results/volatility.md) |
+| M5 | Risk and sizing | How much to hold, and what could go wrong? | ✅ Size, bad-day loss and stop on every signal | [ADR-020](docs/adr/020-forecast-risk-not-returns.md) |
+| M6 | API + LLM | Can a free local LLM explain without making numbers up? | ✅ 11 of 12 answers fully grounded | [evaluation](docs/ml/grounding-eval.md) |
+| M7 | Web app | Can a non-trader read it? | ✅ Plain words and an "i" next to every figure | [Screens](#screens) |
+| M8 | Load tests | Does it hold its SLOs under load? | ⏳ Planned | [NFRs](docs/nfr.md) |
 
 ## The result: it did not beat the market
 
@@ -54,6 +73,8 @@ Known limits that make even these numbers optimistic: survivorship bias (the 50 
 ## Screens
 
 The web app is written for someone who has never traded: plain labels, and an "i" next to every figure that says what it shows and how to read it.
+
+![Signals screen: each S&P 500 stock with a plain-language outlook, suggested position size and bad-day loss](docs/img/signals.png)
 
 <details>
 <summary><b>Ticker page</b>: plain-words summary, candles with the safety exit, risk ledger</summary>
@@ -180,15 +201,6 @@ US market only, by design. Free tiers only. Limits and reasoning are in [`RESEAR
 - **Frontend:** React, TypeScript (strict), Vite, TanStack Query, lightweight-charts
 - **Quality:** pytest, hypothesis, testcontainers, respx, Playwright, Vitest, ruff, mypy `--strict`
 - **Ops:** Docker Compose, GitHub Actions, structlog, OpenTelemetry, Prometheus
-
-## Roadmap
-
-- [x] M0–M3: foundation, resilient ingestion, news + FinBERT sentiment, point-in-time features and macro
-- [x] M4: signals and walk-forward backtests ([results](docs/results/backtest.md), [model selection](docs/results/ml-research.md), [volatility](docs/results/volatility.md))
-- [x] M5: risk and position sizing
-- [x] M6: API and LLM explanations ([grounding evaluation](docs/ml/grounding-eval.md))
-- [x] M7: web app
-- [ ] M8: load tests and final measurements
 
 ## Disclaimer
 
