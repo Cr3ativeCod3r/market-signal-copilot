@@ -8,6 +8,17 @@ I tried to beat the S&P 500 with free data and machine learning. It didn't work,
 > [!WARNING]
 > **Status: failed proof of concept.** After costs, the ML strategy earned **9.6% a year**, a simple rule **12.1%**, and doing nothing (holding SPY) **13.4%**. Because the system was built so it couldn't fool itself, it couldn't hide that either. What's left is the engineering that produced an honest "no". **Not investment advice.**
 
+## In short
+
+- **Situation:** stock-prediction projects usually show great backtests, because they quietly use data that wasn't available yet.
+- **Task:** find out honestly whether free data and machine learning can beat simply holding the S&P 500, and build it as a production-grade system.
+- **Action:** I built a Python and React system that records when every fact became known, tests each model only on data it could have seen, and fixed the rule for picking a model before seeing any results.
+- **Result:** no strategy beat SPY after costs (9.6% vs 13.4% a year), but ML forecasts risk well, so it now sizes positions, and every result can be reproduced.
+
+**Methods:** walk-forward backtesting with an embargo · point-in-time (bitemporal) data · calibrated gradient boosting · volatility forecasting · news sentiment with FinBERT · LLM tool use with a grounding check · idempotency keys · optimistic concurrency (ETag) · leases with fencing tokens · transactional outbox · property-based testing
+
+**Libraries:** FastAPI · Pydantic v2 · SQLAlchemy 2 (async) · Alembic · PostgreSQL · Redis · ARQ · httpx · tenacity · pandas · scikit-learn · LightGBM · DuckDB · PyArrow · exchange_calendars · transformers (FinBERT) · Ollama · React · TypeScript · TanStack Query · lightweight-charts · pytest · hypothesis · testcontainers · respx · Playwright · Vitest
+
 [[`Roadmap`](#roadmap-each-step-caused-the-next)] [[`Why it failed`](#why-it-failed)] [[`Screens`](#screens)] [[`DDIA design`](#design-every-rule-has-a-reason)] [[`Quick start`](#quick-start)] [[`Engineering journal`](docs/engineering-journal.md)] [[`ADRs`](docs/adr/)]
 
 <p align="center"><img src="docs/img/project-timeline.svg" width="560" alt="How the project went, top to bottom. Build the data system: reliable data from free APIs, news sentiment with FinBERT and no peeking into the future all worked. Test the idea: beating the market with ML failed, 9.6% against SPY's 13.4% a year; the test itself was not broken; 6 more models did no better than luck; predicting risk instead worked. Ship what works: position size and risk per stock, AI explanations without made-up numbers and a web app for non-traders all worked; load tests are planned. Verdict: it did not beat the market, but it is an honest data system."></p>
@@ -96,7 +107,7 @@ Every other decision (overload protection, schema evolution, data integrity and 
 
 About 520 stocks × 20 years of daily bars is roughly 2.6M rows. That fits one PostgreSQL instance easily, so the project runs on **a single node on purpose** ([ADR-002](docs/adr/002-single-node-modular-monolith.md)). The real bottleneck is API rate limits, and more servers wouldn't change that. For the same reason it has no Kafka (one producer, one consumer: an outbox is enough) and no microservices (one developer: module boundaries are enough).
 
-**Stack:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2, PostgreSQL, Redis, LightGBM, FinBERT, Ollama, React + TypeScript. Quality checks: pytest, hypothesis, testcontainers, Playwright, mypy `--strict`. Data comes from free tiers only, US market only ([why](RESEARCH.md)).
+Data comes from free tiers only, US market only ([why](RESEARCH.md)).
 
 ## Quick start
 
